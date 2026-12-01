@@ -3,6 +3,10 @@ name: Neon OTA
 on:
   push:
     branches: [main]
+    # Test-only changes must not contact production Neon or publish an OTA.
+    paths-ignore:
+      - 'tests/**'
+      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 concurrency:
