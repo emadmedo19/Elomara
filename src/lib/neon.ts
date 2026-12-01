@@ -241,7 +241,8 @@ class RefreshChannel {
     this.onVisible = () => { if (document.visibilityState !== 'hidden') void refresh().catch(() => {}); };
     document.addEventListener('visibilitychange', this.onVisible);
     window.addEventListener('focus', this.onVisible);
-    this.timer = setInterval(() => { void refresh().catch(() => {}); }, 30000);
+    // Fallback only: immediate foreground and push-driven UI refreshes remain separate.
+    this.timer = setInterval(() => { void refresh().catch(() => {}); }, 360000);
     void refresh().catch(() => {});
     return this;
   }

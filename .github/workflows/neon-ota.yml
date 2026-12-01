@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    # An explicitly staged candidate must pass the isolated CI before manual release.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[hold ota]'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

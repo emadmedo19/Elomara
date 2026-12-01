@@ -387,7 +387,7 @@ test('idle poll budget is bounded without delaying incoming push and foreground 
   const neonSource = readFileSync('src/lib/neon.ts', 'utf8');
   const bellSource = readFileSync('src/components/NotificationBell.tsx', 'utf8');
   const methodsSource = readFileSync('src/components/MemberPaymentMethods.tsx', 'utf8');
-  assert.match(neonSource, /setInterval\(\(\) => \{ void refresh\(\)\.catch\(\(\) => \{\}\); \}, 30000\)/);
+  assert.match(neonSource, /setInterval\(\(\) => \{ void refresh\(\)\.catch\(\(\) => \{\}\); \}, 360000\)/);
   assert.match(neonSource, /query\.order\('created_at', \{ ascending: false \}\)\.limit\(80\)/);
   assert.match(neonSource, /document\.addEventListener\('visibilitychange', this\.onVisible\)/);
   assert.match(bellSource, /window\.setInterval\(periodic,120000\)/);
@@ -401,17 +401,17 @@ test('idle poll budget is bounded without delaying incoming push and foreground 
 
 
 // Exercise the actual Neon client with virtual time and intercepted fetch calls.
-// The candidate is compiled only inside this test: production source is untouched.
+// Compile the historical 30-second baseline for comparison; test the actual current source as the candidate.
 test('measure current and proposed foreground channel request budgets without Neon', async t => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
   const source = readFileSync('src/lib/neon.ts', 'utf8');
   const currentTimer = 'this.timer = setInterval(() => { void refresh().catch(() => {}); }, 30000);';
   const candidateTimer = 'this.timer = setInterval(() => { void refresh().catch(() => {}); }, 360000);';
-  assert.ok(source.includes(currentTimer), 'Review the baseline if the production timer changes');
+  assert.ok(source.includes(candidateTimer), 'The actual client must use the verified six-minute fallback');
   const { entryPoints, ...options } = buildOptions;
-  const candidate = await build({ ...options, stdin: {
-    contents: source.replace(currentTimer, candidateTimer),
+  const historical = await build({ ...options, stdin: {
+    contents: source.replace(candidateTimer, currentTimer),
     resolveDir: resolve('src/lib'), sourcefile: 'neon.ts', loader: 'ts',
   } });
   const measure = async (module, expectedInterval) => {
@@ -461,8 +461,8 @@ test('measure current and proposed foreground channel request budgets without Ne
       assert.equal(timers.size, 0, 'No timers survive unsubscription');
     }
   };
-  const baseline = await measure(compiled, 30000);
-  const proposed = await measure(candidate, 360000);
+  const baseline = await measure(historical, 30000);
+  const proposed = await measure(compiled, 360000);
   assert.equal(baseline.foreground, 240);
   assert.equal(proposed.foreground, 20);
   t.diagnostic(JSON.stringify({ baseline, proposed, scope: 'two RefreshChannel subscriptions only; mocked network and document visibility' }));
