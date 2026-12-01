@@ -367,8 +367,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
+    let nativeActive = true;
+    let lastPeriodicCheck = Date.now();
     const refreshMembership = () => {
-      if (document.visibilityState === 'hidden') return;
+      if (!active || !nativeActive || document.visibilityState === 'hidden') return;
       void supabase.auth.getSession().then(({ data: { session } }) => {
         if (active && currentUserId.current === user.id && session?.user.id === user.id) void loadProfile(session.user, true);
       }).catch(() => {});
@@ -383,8 +385,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       void refreshProfile(undefined, true).finally(() => { resuming=false; });
     };
     const visibleResume = () => { if (document.visibilityState !== 'hidden') resume(); };
-    const nativeResume = CapacitorApp.addListener('appStateChange', ({ isActive }) => { if (isActive) resume(); });
-    const interval = window.setInterval(refreshMembership, 60000);
+    const nativeResume = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      nativeActive = isActive;
+      if (isActive) { lastPeriodicCheck = Date.now(); resume(); }
+    });
+    // Pending users keep the one-minute approval check; verified active users
+    // use the slower safety net. Resume and server-side membership checks remain.
+    const periodicMembership = () => {
+      if (!active || !nativeActive || document.visibilityState === 'hidden') return;
+      const delay = verifiedProfile.current?.status === 'active' ? 360000 : 60000;
+      if (Date.now() - lastPeriodicCheck < delay) return;
+      lastPeriodicCheck = Date.now();
+      refreshMembership();
+    };
+    const interval = window.setInterval(periodicMembership, 60000);
     window.addEventListener('focus', visibleResume);
     document.addEventListener('visibilitychange', visibleResume);
     return () => {

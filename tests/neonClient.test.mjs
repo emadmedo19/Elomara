@@ -387,16 +387,23 @@ test('idle poll budget is bounded without delaying incoming push and foreground 
   const neonSource = readFileSync('src/lib/neon.ts', 'utf8');
   const bellSource = readFileSync('src/components/NotificationBell.tsx', 'utf8');
   const methodsSource = readFileSync('src/components/MemberPaymentMethods.tsx', 'utf8');
+  const subscriptionSource = readFileSync('src/components/SubscriptionReadOnlyNotice.tsx', 'utf8');
+  const authSource = readFileSync('src/context/AuthContext.tsx', 'utf8');
   assert.match(neonSource, /setInterval\(\(\) => \{ void refresh\(\)\.catch\(\(\) => \{\}\); \}, 360000\)/);
   assert.match(neonSource, /query\.order\('created_at', \{ ascending: false \}\)\.limit\(80\)/);
   assert.match(neonSource, /document\.addEventListener\('visibilitychange', this\.onVisible\)/);
-  assert.match(bellSource, /window\.setInterval\(periodic,120000\)/);
+  assert.match(bellSource, /window\.setInterval\(periodic,360000\)/);
   assert.match(bellSource, /if \(openRef\.current\) void refresh\(\);\s*else void refreshCount\(\)/);
   assert.match(bellSource, /'elomara-notifications-refresh',update/);
   assert.match(bellSource, /const show = \(\) => \{ setOpen\(true\); void refresh\(\); \}/);
   assert.match(methodsSource, /window\.setInterval\(refresh,300000\)/);
   assert.match(methodsSource, /'elomara-building-settings-updated',refresh/);
   assert.match(methodsSource, /window\.addEventListener\('focus',refresh\)/);
+  assert.match(subscriptionSource, /window\.setInterval\(onVisible,360000\)/);
+  assert.match(subscriptionSource, /document\.addEventListener\('visibilitychange',onVisible\)/);
+  assert.match(authSource, /nativeActive = isActive/);
+  assert.match(authSource, /verifiedProfile\.current\?\.status === 'active' \? 360000 : 60000/);
+  assert.match(authSource, /!active \|\| !nativeActive \|\| document\.visibilityState === 'hidden'/);
 });
 
 

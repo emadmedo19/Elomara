@@ -15,7 +15,7 @@ export function useBuildingReadOnly(buildingId?:string){
   const onVisible=()=>{if(document.visibilityState!=='hidden')void refresh();};
   window.addEventListener('focus',onVisible);
   document.addEventListener('visibilitychange',onVisible);
-  const timer=window.setInterval(onVisible,60000);
+  const timer=window.setInterval(onVisible,360000);
   return()=>{window.removeEventListener('focus',onVisible);document.removeEventListener('visibilitychange',onVisible);window.clearInterval(timer);};
  },[refresh]);
  const expired=status==='expired';

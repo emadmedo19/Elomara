@@ -70,7 +70,7 @@ export function NotificationBell({ onNavigate }: { onNavigate: (page: string) =>
       if (openRef.current) void refresh();
       else void refreshCount();
     };
-    const interval = window.setInterval(periodic,120000);
+    const interval = window.setInterval(periodic,360000);
     window.addEventListener('focus',update);
     document.addEventListener('visibilitychange',update);
     window.addEventListener('elomara-notifications-refresh',update);
