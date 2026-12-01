@@ -5,15 +5,16 @@ import { build } from 'esbuild';
 
 const nativeId = '11111111-1111-4111-8111-111111111111';
 const appId = '22222222-2222-4222-8222-222222222222';
-const compiled = await build({ entryPoints: ['src/lib/neon.ts'], bundle: true, write: false, format: 'cjs', platform: 'node',
+const buildOptions = { entryPoints: ['src/lib/neon.ts'], bundle: true, write: false, format: 'cjs', platform: 'node',
   define: { 'import.meta.env.VITE_BACKEND_PROVIDER': '"neon"', 'import.meta.env.VITE_NEON_CANDIDATE': '"true"',
     'import.meta.env.VITE_NEON_FUNCTIONS_URL': '"https://backend.invalid"' },
   plugins: [{ name: 'native-auth-double', setup(builder) {
     builder.onResolve({ filter: /^@capacitor\/core$|^@capgo\/capacitor-neon$/ }, args => ({ path: args.path, namespace: 'mock' }));
     builder.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: 'export const Capacitor=globalThis.mock.Capacitor;export const CapacitorNeon=globalThis.mock.Native;' }));
   } }],
-});
-function setup() {
+};
+const compiled = await build(buildOptions);
+function setup(extraGlobals = {}, compiledModule = compiled) {
   const requests = [];
   let session = { user: { id: nativeId, email: 'fixture@example.invalid', name: 'Fixture', emailVerified: true },
     accessToken: 'jwt-one', refreshToken: 'native-session-secret', tokenType: 'bearer', expiresIn: 900 };
@@ -79,8 +80,9 @@ function setup() {
       if (url.includes('/functions/v1/gemini-chat')) return Response.json({ text: 'fixture reply' });
       return Response.json([{ id: appId }]);
     },
+    ...extraGlobals,
   };
-  vm.runInNewContext(compiled.outputFiles[0].text, context);
+  vm.runInNewContext(compiledModule.outputFiles[0].text, context);
   return { api: context.module.exports, mock, requests, rotate: () => { session.accessToken = 'jwt-two'; } };
 }
 test('native session keeps the old application UUID and queries with the refreshed JWT', async () => {
@@ -395,4 +397,73 @@ test('idle poll budget is bounded without delaying incoming push and foreground 
   assert.match(methodsSource, /window\.setInterval\(refresh,300000\)/);
   assert.match(methodsSource, /'elomara-building-settings-updated',refresh/);
   assert.match(methodsSource, /window\.addEventListener\('focus',refresh\)/);
+});
+
+
+// Exercise the actual Neon client with virtual time and intercepted fetch calls.
+// The candidate is compiled only inside this test: production source is untouched.
+test('measure current and proposed foreground channel request budgets without Neon', async t => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const source = readFileSync('src/lib/neon.ts', 'utf8');
+  const currentTimer = 'this.timer = setInterval(() => { void refresh().catch(() => {}); }, 30000);';
+  const candidateTimer = 'this.timer = setInterval(() => { void refresh().catch(() => {}); }, 360000);';
+  assert.ok(source.includes(currentTimer), 'Review the baseline if the production timer changes');
+  const { entryPoints, ...options } = buildOptions;
+  const candidate = await build({ ...options, stdin: {
+    contents: source.replace(currentTimer, candidateTimer),
+    resolveDir: resolve('src/lib'), sourcefile: 'neon.ts', loader: 'ts',
+  } });
+  const measure = async (module, expectedInterval) => {
+    const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    const window = new EventTarget();
+    const timers = new Map();
+    let id = 0;
+    const { api, requests } = setup({
+      document, window,
+      setInterval(callback, ms) { const key = ++id; timers.set(key, { callback, ms }); return key; },
+      clearInterval(key) { timers.delete(key); },
+    }, module);
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const count = () => requests.filter(r => /\/(profiles|app_notifications)(\?|$)/.test(r.url)).length;
+    const channels = [
+      api.neonClient.channel('profile-fixture').on('postgres_changes', { table: 'profiles', filter: 'id=eq.fixture' }, () => {}).subscribe(),
+      api.neonClient.channel('inbox-fixture').on('postgres_changes', { table: 'app_notifications', filter: 'recipient_id=eq.fixture' }, () => {}).subscribe(),
+    ];
+    try {
+      await settle();
+      assert.equal(count(), 2, 'Both channels load on entry');
+      assert.equal(timers.size, 2);
+      assert.ok([...timers.values()].every(timer => timer.ms === expectedInterval));
+      const tickHour = async () => {
+        for (let elapsed = expectedInterval; elapsed <= 3600000; elapsed += expectedInterval) {
+          for (const timer of timers.values()) timer.callback();
+          await settle();
+        }
+      };
+      const start = count();
+      await tickHour();
+      const foreground = count() - start;
+      document.visibilityState = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      const beforeHidden = count();
+      await tickHour();
+      const background = count() - beforeHidden;
+      document.visibilityState = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+      const resume = count() - beforeHidden;
+      assert.equal(background, 0, 'Hidden document must make no channel requests');
+      assert.equal(resume, 2, 'Both channels refresh immediately on visibility resume');
+      return { foreground, background, resume };
+    } finally {
+      for (const channel of channels) await api.neonClient.removeChannel(channel);
+      assert.equal(timers.size, 0, 'No timers survive unsubscription');
+    }
+  };
+  const baseline = await measure(compiled, 30000);
+  const proposed = await measure(candidate, 360000);
+  assert.equal(baseline.foreground, 240);
+  assert.equal(proposed.foreground, 20);
+  t.diagnostic(JSON.stringify({ baseline, proposed, scope: 'two RefreshChannel subscriptions only; mocked network and document visibility' }));
 });
