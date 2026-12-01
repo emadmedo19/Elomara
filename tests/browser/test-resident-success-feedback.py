@@ -1,4 +1,6 @@
 import functools
+import os
+from urllib.parse import urlsplit
 import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -9,9 +11,10 @@ class Quiet(SimpleHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=sys.argv[1] if len(sys.argv)>1 else '/tmp/elomara-membership-ui'))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+    browser=p.chromium.launch(executable_path=os.environ.get('ELOMARA_TEST_CHROMIUM','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
     for width,height,blocked in [(390,844,False),(1280,900,False),(390,640,True)]:
         page=browser.new_page(viewport={'width':width,'height':height},reduced_motion='reduce' if blocked else 'no-preference')
+        page.route('**/*', lambda route: route.continue_() if urlsplit(route.request.url).hostname in ('127.0.0.1','localhost') else route.abort())
         page.add_init_script("""const timer=setTimeout;window.setTimeout=(fn,ms,...args)=>timer(fn,ms===5600?0:ms,...args);
         window.confirmationTones=0;const Native=window.AudioContext;
         window.AudioContext=class extends Native{constructor(...args){if(BLOCKED)throw Error('Audio disabled');super(...args)}createOscillator(){const tone=super.createOscillator();const start=tone.start.bind(tone);tone.start=(...args)=>{window.confirmationTones++;return start(...args)};return tone}};""".replace('BLOCKED','true' if blocked else 'false'))

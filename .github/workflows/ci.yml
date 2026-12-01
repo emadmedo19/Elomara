@@ -28,3 +28,23 @@ jobs:
         run: npm run lint
       - name: Production build
         run: npm run build
+
+      - name: Install offline browser test tools
+        run: |
+          python -m pip install 'playwright==1.51.0'
+          python -m playwright install --with-deps chromium
+      - name: Verify manager resume and resident operations with synthetic data
+        run: |
+          set -euo pipefail
+          export ELOMARA_TEST_CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          node tests/browser/build-membership-fixture.mjs /tmp/elomara-membership-ui
+          python -m http.server 5188 --bind 127.0.0.1 --directory /tmp/elomara-membership-ui >/tmp/elomara-fixture.log 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5188/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5188/ >/dev/null
+          python tests/browser/test-resume-membership.py http://127.0.0.1:5188
+          python tests/browser/test-resident-success-feedback.py /tmp/elomara-membership-ui

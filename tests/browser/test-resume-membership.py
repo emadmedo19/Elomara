@@ -1,9 +1,12 @@
 import sys
+import os
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
- b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+ b=p.chromium.launch(executable_path=os.environ.get('ELOMARA_TEST_CHROMIUM','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
  for scenario in ['success','missing','offline','session','switch','revoked']:
   page=b.new_page(viewport={'width':390,'height':844})
+  page.route('**/*', lambda route: route.continue_() if urlsplit(route.request.url).hostname in ('127.0.0.1','localhost') else route.abort())
   page.add_init_script("""const timer=setTimeout;window.setTimeout=(fn,ms,...args)=>timer(fn,ms===5600?0:ms===7000?250:ms,...args);window.falseOnboarding=false;new MutationObserver(()=>{if(window.mock?.created&&document.body?.textContent.includes('اختار طريقة البدء'))window.falseOnboarding=true}).observe(document,{childList:true,subtree:true});""")
   page.goto((sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:5188')+'/?scenario=normal')
   page.wait_for_function("window.mock?.fixture==='elomara-membership-fixture-v1'")
