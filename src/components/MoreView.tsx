@@ -65,7 +65,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
       const { data, error } = await supabase.rpc('redeem_building_vip', {p_building_id: buildingId, p_code: code});
       if (error) throw new Error(error.message);
       if (!data?.ok) throw new Error('تعذر تفعيل الكود');
-      setVipMessage('تم تفعيل الاشتراك المجاني مدى الحياة لهذه العمارة بنجاح.');
+      setVipMessage(`تم تفعيل الاشتراك المجاني مدى الحياة ${propertyKind === 'compound' ? 'لهذا' : 'لهذه'} ال${propertyLabels[propertyKind]} بنجاح.`);
       setSpecialCode('');
       setSubscription(previous => previous ? {...previous,status:'vip',days_remaining:0} : {status:'vip'});
     } catch (error) { setVipMessage(error instanceof Error ? error.message : 'تعذر تفعيل الكود'); }
@@ -181,7 +181,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
       { title: 'الحسابات والتقارير', ids: ['exceptional','reports'] },
       { title: 'خدمات السكان', ids: ['services','polls','maintenance','bookings','announcements','building'] },
       { title: 'أدوات مساعدة', ids: ['chat','studio'] },
-      { title: 'إدارة العمارة', ids: ['buildings','building-settings'] },
+      { title: `إدارة ال${propertyLabel}`, ids: ['buildings','building-settings'] },
     ].map(group => { const rows = items.filter(item => group.ids.includes(item.id)); return rows.length ? <section key={group.title}><h2 className="px-4 py-2 text-sm font-bold text-slate-600">{group.title}</h2><SettingsList items={rows}/></section> : null; })}
     <section><h2 className="px-4 py-2 text-sm font-bold text-slate-600">الإعدادات والحساب</h2><SettingsList items={[
       ...items.filter(item => !['exceptional','reports','services','polls','maintenance','bookings','announcements','building','chat','studio','buildings','building-settings'].includes(item.id)),
@@ -229,7 +229,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
         <h4 className="font-semibold">اشتراكات العمارات</h4>
         <button type="button" disabled={refreshingBuildings} onClick={() => void refreshBuildings()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:opacity-50">{refreshingBuildings ? 'جارٍ التحديث...' : 'تحديث البيانات'}</button>
       </div>
-      <input aria-label="البحث عن عمارة" value={buildingSearch} onChange={event => setBuildingSearch(event.target.value)} placeholder="ابحث باسم العمارة" className="w-full rounded-xl border border-slate-300 p-3 text-sm" />
+      <input aria-label="البحث عن عقار" value={buildingSearch} onChange={event => setBuildingSearch(event.target.value)} placeholder="ابحث باسم العقار" className="w-full rounded-xl border border-slate-300 p-3 text-sm" />
       <select aria-label="تصفية حسب حالة الاشتراك" value={buildingFilter} onChange={event => setBuildingFilter(event.target.value)} className="w-full rounded-xl border border-slate-300 p-3 text-sm">
         <option value="all">جميع الاشتراكات</option>
         <option value="trial">تجريبي</option>
