@@ -1,0 +1,109 @@
+name: Save Elomara compound pricing draft
+run-name: Save compound monthly draft in Egypt
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: elomara-play-compound-draft
+  cancel-in-progress: false
+
+jobs:
+  save-draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'google-auth==2.40.3' 'requests==2.32.5'
+      - name: Save and verify one inactive monthly plan
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from decimal import Decimal
+          from google.auth.transport.requests import AuthorizedSession
+          from google.oauth2 import service_account
+
+          package = "app.bunyan.residential"
+          product = "elomara_compound_monthly"
+          root = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{package}"
+          url = f"{root}/subscriptions/{product}"
+          price = {"currencyCode": "EGP", "units": "249", "nanos": 990000000}
+
+          try:
+              credentials = service_account.Credentials.from_service_account_info(
+                  json.loads(os.environ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"]),
+                  scopes=["https://www.googleapis.com/auth/androidpublisher"],
+              )
+          except Exception:
+              sys.exit("Google Play credential configuration is missing or invalid.")
+          session = AuthorizedSession(credentials)
+
+          def call(method, target, **options):
+              response = session.request(method, target, timeout=30, **options)
+              print(f"{method} {target.rsplit('/', 1)[-1]}: HTTP {response.status_code}", flush=True)
+              if not response.ok:
+                  try:
+                      error = response.json().get("error", {})
+                      message = str(error.get("message", "")).replace("\n", " ")[:1000]
+                      print(f"Google Play {error.get('status', '')}: {message}")
+                  except ValueError:
+                      pass
+                  sys.exit("Google Play rejected the request.")
+              return response.json()
+
+          def is_expected(plan):
+              regions = plan.get("regionalConfigs", [])
+              if plan.get("basePlanId") != "monthly" or plan.get("state") != "DRAFT":
+                  return False
+              if plan.get("autoRenewingBasePlanType", {}).get("billingPeriodDuration") != "P1M":
+                  return False
+              if plan.get("otherRegionsConfig", {}).get("newSubscriberAvailability", False):
+                  return False
+              if len(regions) != 1:
+                  return False
+              region = regions[0]
+              actual = region.get("price", {})
+              amount = Decimal(actual.get("units", "0")) + Decimal(actual.get("nanos", 0)) / 1000000000
+              return (
+                  region.get("regionCode") == "EG"
+                  and region.get("newSubscriberAvailability") is True
+                  and actual.get("currencyCode") == "EGP"
+                  and amount == Decimal("249.99")
+              )
+
+          existing = call("GET", url)
+          plans = existing.get("basePlans", [])
+          if plans:
+              if len(plans) == 1 and is_expected(plans[0]):
+                  print("Existing draft verified: monthly, Egypt, 249.99 EGP, DRAFT.")
+                  sys.exit(0)
+              sys.exit("The subscription already has a different plan. No update attempted.")
+
+          quote = call("POST", f"{root}/pricing:convertRegionPrices", json={
+              "price": {"currencyCode": "EGP", "units": "219", "nanos": 300000000}
+          })
+          version = quote.get("regionVersion", {}).get("version")
+          if not version:
+              sys.exit("Google Play did not return a regions version. No update attempted.")
+          call("PATCH", url, params={"updateMask": "basePlans", "regionsVersion.version": version}, json={
+              "packageName": package,
+              "productId": product,
+              "basePlans": [{
+                  "basePlanId": "monthly",
+                  "autoRenewingBasePlanType": {"billingPeriodDuration": "P1M"},
+                  "regionalConfigs": [{"regionCode": "EG", "newSubscriberAvailability": True, "price": price}],
+              }],
+          })
+          verified = call("GET", url).get("basePlans", [])
+          if len(verified) != 1 or not is_expected(verified[0]):
+              sys.exit("Google Play returned an unexpected plan configuration. Verify it before use.")
+          print("Saved and verified: monthly, Egypt, 249.99 EGP, DRAFT.")
+          PY
