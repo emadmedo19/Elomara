@@ -58,11 +58,12 @@ jobs:
           host="https://androidpublisher.googleapis.com"
           root=host+"/androidpublisher/v3/applications/"+package
           def call(method,url,**kw):
+              print("Google Play request:",method,url.rsplit("/",1)[-1].split(":")[-1] if ":" in url.rsplit("/",1)[-1] else ("edit" if url.rsplit("/",1)[-1].isdigit() else url.rsplit("/",1)[-1]),flush=True)
               resp=s.request(method,url,timeout=180,**kw)
               if not resp.ok:
                   try:
                       err=resp.json().get("error",{})
-                      print("Google Play API error:",resp.status_code,err.get("status"),str(err.get("message",""))[:500],flush=True)
+                      print("Google Play API error:",method,url.split("/edits/")[-1].split("/")[-1],resp.status_code,err.get("status"),str(err.get("message",""))[:500],flush=True)
                   except ValueError:
                       print("Google Play HTTP status:",resp.status_code,flush=True)
                   raise RuntimeError("Google Play request failed")
