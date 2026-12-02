@@ -14,6 +14,7 @@ jobs:
   build-android:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,6 +33,7 @@ jobs:
           node-version: 24
 
       - name: Deploy and verify isolated billing backend
+        timeout-minutes: 6
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -42,15 +44,27 @@ jobs:
           project=misty-glitter-45861249
           origin=https://br-shy-grass-be4yd4si-elomara.compute.c-9.us-east-2.aws.neon.tech
           test -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"
-          if ! neon/node_modules/.bin/neon functions deploy elomara --src neon/functions/index.ts \
-            --project-id "$project" --branch "$branch" \
+          if ! timeout 90s neon/node_modules/.bin/neon functions deploy elomara --src neon/functions/index.ts \
+            --project-id "$project" --branch "$branch" --no-wait \
             --env GOOGLE_PLAY_BILLING_ENABLED=true \
             --env "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" \
             >"$RUNNER_TEMP/neon-billing-deploy.log" 2>&1; then
             echo "::error::Deployment to the isolated Neon branch failed."
             exit 1
           fi
-          curl --fail --silent --show-error --retry 5 "$origin/health" | jq -e '.ok == true'
+          for attempt in {1..18}; do
+            if timeout 10s neon/node_modules/.bin/neon functions get elomara \
+              --project-id "$project" --branch "$branch" --output json |
+              jq -e '(.function // .) | .current_deployment.status == "completed" and .current_deployment.id == .active_deployment.id' >/dev/null; then
+              break
+            fi
+            if [[ "$attempt" == 18 ]]; then
+              echo "::error::Isolated deployment did not become active."
+              exit 1
+            fi
+            sleep 5
+          done
+          curl --fail --silent --show-error --max-time 15 "$origin/health" | jq -e '.ok == true'
           {
             echo VITE_BACKEND_PROVIDER=neon
             echo VITE_NEON_CANDIDATE=true
