@@ -43,6 +43,7 @@ export interface BuildingFinancials {
   pendingCount: number;
   overdueCount: number;
   totalUnits: number;
+  outstandingCount: number;
   collectionRate: number;
 }
 
@@ -153,6 +154,7 @@ export function calculateBuildingFinancials(
   let paidCount = 0;
   let pendingCount = 0;
   let overdueCount = 0;
+  let outstandingCount = 0;
 
   // Group the ledger once rather than scanning every receipt for every unit.
   // This preserves calculations while keeping large villages responsive.
@@ -168,6 +170,7 @@ export function calculateBuildingFinancials(
     settledDues += Math.max(0, fin.totalDue - fin.remaining);
     totalCollected += fin.totalPaid;
     totalRemaining += fin.remaining;
+    if (fin.remaining > 0) outstandingCount++;
     totalCreditBalance += fin.creditBalance;
 
     if (fin.status === 'paid') {
@@ -194,6 +197,7 @@ export function calculateBuildingFinancials(
     pendingCount,
     overdueCount,
     totalUnits,
+    outstandingCount,
     collectionRate,
   };
 }
