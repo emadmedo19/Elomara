@@ -1,0 +1,106 @@
+name: Upload verified Google Play production draft
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/play-upload-draft.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: elomara-play-production
+  cancel-in-progress: false
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[play draft]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Elomara-Google-Play-AAB
+          run-id: 46829224517
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-play
+      - name: Verify exact reviewed artifact and signature
+        run: |
+          set -euo pipefail
+          cd release-play
+          sha256sum -c SHA256SUMS.txt
+          jarsigner -verify Elomara.aab
+          python - <<'PY'
+          import json, zipfile
+          with zipfile.ZipFile("Elomara.aab") as z:
+              runtime=json.loads(z.read("base/assets/public/elomara-runtime.json"))
+          assert runtime["backend"]=="neon"
+          assert runtime["buildId"]=="6f713003bc64a1c1eec6e07b34d671b6e13cc43f"
+          print("Embedded release verified.")
+          PY
+          python -m pip install 'google-auth==2.40.3' 'requests==2.32.5'
+      - name: Upload and validate production draft only
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python - <<'PY'
+          import os,json,hashlib,sys
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import AuthorizedSession
+          creds=service_account.Credentials.from_service_account_info(json.loads(os.environ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"]),scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          s=AuthorizedSession(creds)
+          package="app.bunyan.residential"
+          host="https://androidpublisher.googleapis.com"
+          root=host+"/androidpublisher/v3/applications/"+package
+          def call(method,url,**kw):
+              resp=s.request(method,url,timeout=180,**kw)
+              if not resp.ok:
+                  try:
+                      err=resp.json().get("error",{})
+                      print("Google Play API error:",resp.status_code,err.get("status"),str(err.get("message",""))[:500],flush=True)
+                  except ValueError:
+                      print("Google Play HTTP status:",resp.status_code,flush=True)
+                  raise RuntimeError("Google Play request failed")
+              return resp.json() if resp.content else {}
+          published=call("GET",root+"/tracks/production/releases").get("releases",[])
+          if not published or any(x.get("releaseLifecycleState")!="RELEASE_LIFECYCLE_STATE_PUBLISHED" for x in published):
+              sys.exit("Unexpected production release state; inspect Console before any changes.")
+          old_codes={int(a["versionCode"]) for x in published for a in x.get("activeArtifacts",[]) if a.get("versionCode")}
+          if not old_codes:
+              sys.exit("Current production version could not be verified.")
+          edit=None
+          committed=False
+          try:
+              edit=call("POST",root+"/edits",json={})["id"]
+              base=root+"/edits/"+edit
+              track=call("GET",base+"/tracks/production")
+              previous=track.get("releases",[])
+              if not previous or any(x.get("status")!="completed" for x in previous):
+                  raise RuntimeError("Existing draft or staged release; refusing to overwrite.")
+              data=open("release-play/Elomara.aab","rb").read()
+              uploaded=call("POST",host+"/upload/androidpublisher/v3/applications/"+package+"/edits/"+edit+"/bundles",params={"uploadType":"media"},headers={"Content-Type":"application/octet-stream"},data=data)
+              code=int(uploaded["versionCode"])
+              if code<=max(old_codes):
+                  raise RuntimeError("Version code is not newer than production.")
+              if uploaded.get("sha256","").lower()!=hashlib.sha256(data).hexdigest():
+                  raise RuntimeError("Uploaded AAB digest does not match.")
+              print("Bundle uploaded and SHA256 verified. Version code:",code,flush=True)
+              draft={"name":"Neon performance improvements","versionCodes":[str(code)],"status":"draft","releaseNotes":[{"language":"ar","text":"تحسين أداء التطبيق وتقليل استهلاك البيانات والطلبات المتكررة."}]}
+              call("PUT",base+"/tracks/production",json={"track":"production","releases":previous+[draft]})
+              call("POST",base+":validate")
+              call("POST",base+":commit",params={"changesNotSentForReview":"true","changesInReviewBehavior":"ERROR_IF_IN_REVIEW"})
+              committed=True
+              print("Production draft saved. No rollout requested.",flush=True)
+          finally:
+              if edit and not committed:
+                  try:
+                      call("DELETE",root+"/edits/"+edit)
+                      print("Uncommitted edit discarded.",flush=True)
+                  except Exception:
+                      print("Could not discard temporary edit; no further action taken.",flush=True)
+          PY
