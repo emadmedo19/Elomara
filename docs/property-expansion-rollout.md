@@ -1,0 +1,29 @@
+# Residential property expansion — guarded rollout
+
+Status: source implementation on `main`, **not a Play release**. No production data migration has been applied by this change.
+
+## Scope implemented
+- `building` (default for all existing buildings), `village`, `compound` as stored property kinds.
+- `neon/migrations/036_property_kinds.sql`: additive column + type-safe creation and update functions; no customer records, accounts, payments, or subscriptions are reset.
+- New-account guided setup and building-management form allow selecting property type and use appropriate unit labels.
+- Collection overview shows villas/units for village/compound while ordinary building labels remain unchanged.
+- Building subscriptions remain **one subscription per property**, not per unit. No change to prices, billing, trials or member entitlements.
+- Dashboard financial aggregation groups receipts by apartment once, avoiding one full-ledger scan per apartment.
+- No 75-unit hard limit was introduced; pricing segmentation is deferred until verified operating costs and compatibility are known.
+
+## Migration and release order
+1. Review this change and migration with existing live schema. Confirm whether later migrations modified the function definitions before applying it.
+2. Back up the schema and apply migration 036 using the approved migration workflow. Keep existing customer records untouched.
+3. Verify legacy existing buildings still read as `building`; manager can create a new village, add 365 units, edit fees, and read back `property_kind`.
+4. Run `npx tsc --noEmit` and `npx tsx tests/large-property-financials.test.ts` in a normal development checkout.
+5. Test Android UI with a synthetic 365-villa fixture, at least 4,380 receipts, sample expenses and maintenance events; verify reporting, PDF exports, search, startup, and resuming from background on a real midrange phone.
+6. Compare Neon compute hours, data transfer, row counts and response times before/after under controlled usage. Optimize and re-test if needed; never test with customer data.
+7. Publish through the explicit Google Play release workflow **only after** owner requests production publication. Do not publish OTA.
+
+## Known limitations / not yet launched
+- Existing screens beyond building setup, management and collection overview may still call units `شقق`; a complete terminology audit is required before advertising full village-native UX.
+- For village/compound, the inherited `floor` column is retained for compatibility. Use 1 floor where not relevant; no separate villa numbering/zone model exists yet.
+- Historical bulk migration is limited to 1,500 month-allocation records by the existing guided-setup RPC. This is separate from the 10,000-unit maximum and must be evaluated before importing a village's old transactions.
+- Existing global loading of full receipts and expenses may generate substantial traffic over time. Financial calculation optimization alone does not solve database transfer; paginated or server-summary data fetching is future work.
+- No tier pricing or 75-unit hard cap is enforced. Keep current subscribers' entitlements unchanged.
+- The 365-villa synthetic accounting regression is only a unit-level simulation and does **not** verify live Neon throughput, report generation speed or device rendering.
