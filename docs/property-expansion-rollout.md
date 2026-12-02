@@ -47,3 +47,10 @@ Status: source implementation on `main`, **not a Play release**. No production d
 - Confirmed the existing four building records on that branch retained `property_kind='building'`, both manager RPC functions contained the new property-kind handling, and the allowed-values constraint was present.
 - Explicitly discarded rather than applying the rehearsal: `applied=false`; temporary branch `br-broad-haze-bepefy79` was deleted by the migration completion operation. No production schema update or customer-data modification occurred.
 - This verifies migration execution and schema compatibility only. An authenticated end-to-end workflow, 365-unit creation and long-term query load have not been verified in a real Android app. Full CI results remain unconfirmed.
+
+## 365-villa database creation check — December 2, 2026
+- Ran migration 036 on another disposable Neon branch cloned from production, then created a *synthetic* village with exactly 365 apartment/unit records in that branch only.
+- Verified `property_kind='village'`, `total_units=365`, `actual_units=365`, and monthly due `91,250.00 EGP` for 365 × 250 EGP; the cloned four original buildings retained `property_kind='building'`.
+- A first SQL smoke script had an ambiguous test variable name and failed; corrected the **test script only** and reran successfully. No app error was inferred from the failed smoke script.
+- Discarded the temporary branch using `complete_database_migration(..., apply_changes:false)`; the tool returned `applied:false` and confirmed branch deletion. Production remained unchanged.
+- This establishes database persistence and basic sums, not Android rendering, Google Play availability, financial ledger receipts, PDF exports, authenticated admin flows, or Neon load performance. Production migration remains **not applied**.
