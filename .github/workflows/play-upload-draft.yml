@@ -94,9 +94,12 @@ jobs:
               draft={"name":"Neon performance improvements","versionCodes":[str(code)],"status":"draft","releaseNotes":[{"language":"ar","text":"تحسين أداء التطبيق وتقليل استهلاك البيانات والطلبات المتكررة."}]}
               call("PUT",base+"/tracks/production",json={"track":"production","releases":previous+[draft]})
               call("POST",base+":validate")
-              call("POST",base+":commit",params={"changesNotSentForReview":"true","changesInReviewBehavior":"ERROR_IF_IN_REVIEW"})
+              call("POST",base+":commit",params={"changesInReviewBehavior":"ERROR_IF_IN_REVIEW"})
               committed=True
               print("Production draft saved. No rollout requested.",flush=True)
+              states=call("GET",root+"/tracks/production/releases").get("releases",[])
+              for release in states:
+                  print("Release state:",release.get("releaseLifecycleState"),"versions:",[a.get("versionCode") for a in release.get("activeArtifacts",[])],flush=True)
           finally:
               if edit and not committed:
                   try:
