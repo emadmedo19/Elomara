@@ -58,6 +58,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
 }) => {
   const [deletingPayment, setDeletingPayment] = useState(false);
   const isManager = role === 'manager';
+  const unitLabel = currentBuilding.propertyKind === 'village' ? 'فيلا' : currentBuilding.propertyKind === 'compound' ? 'وحدة' : 'شقة';
+  const unitsLabel = currentBuilding.propertyKind === 'village' ? 'الفيلات' : currentBuilding.propertyKind === 'compound' ? 'الوحدات' : 'الشقق';
 
   // Active view tab: 'apartments' | 'payments' | 'audit'
   const [activeSubTab, setActiveSubTab] = useState<'apartments' | 'payments' | 'audit'>('apartments');
@@ -218,7 +220,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-bold text-slate-900">سجل الشقق والتحصيل والمدفوعات</h1>
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900">سجل {unitsLabel} والتحصيل والمدفوعات</h1>
                 <span className="text-xs bg-teal-50 text-teal-700 font-bold px-2.5 py-0.5 rounded-full border border-teal-200">
                   {currentBuilding.name}
                 </span>
@@ -248,7 +250,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
               className="bg-[#0f2537] hover:bg-[#1a3852] text-white text-xs font-bold px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition active:scale-95 shadow-sm"
             >
               <Plus className="w-4 h-4 text-teal-300" />
-              <span>إضافة شقة</span>
+              <span>إضافة {unitLabel}</span>
             </button>
           </div>
         )}
@@ -262,16 +264,16 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
           <span className="font-bold text-lg sm:text-xl text-slate-900 block mt-1">
             {buildingFin.totalExpectedDues.toLocaleString()} <span className="text-xs text-slate-500">ج.م</span>
           </span>
-          <span className="text-[11px] text-slate-400 block mt-1">{buildingApartments.length} شقة مسجلة</span>
+          <span className="text-[11px] text-slate-400 block mt-1">{buildingApartments.length} {unitLabel} مسجلة</span>
         </div>
 
         {/* Collected */}
         <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <span className="text-[11px] text-emerald-600 block font-medium">إجمالي السداد المرتبط بالشقق</span>
+          <span className="text-[11px] text-emerald-600 block font-medium">إجمالي السداد المرتبط بـ{unitsLabel}</span>
           <span className="font-bold text-lg sm:text-xl text-emerald-700 block mt-1">
             {buildingFin.totalCollected.toLocaleString()} <span className="text-xs text-slate-500">ج.م</span>
           </span>
-          <span className="text-[11px] text-emerald-600 block mt-1">{buildingFin.paidCount} شقة خالصة السداد ✓</span>
+          <span className="text-[11px] text-emerald-600 block mt-1">{buildingFin.paidCount} {unitLabel} خالصة السداد ✓</span>
         </div>
 
         {/* Remaining Dues */}
@@ -281,7 +283,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
             {buildingFin.totalRemaining.toLocaleString()} <span className="text-xs text-slate-500">ج.م</span>
           </span>
           <span className="text-[11px] text-rose-600 block mt-1">
-            {paymentStateCounts.unpaid + paymentStateCounts.partial} شقة عليها متبقي
+            {paymentStateCounts.unpaid + paymentStateCounts.partial} {unitLabel} عليها متبقي
           </span>
         </div>
 
@@ -310,7 +312,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
       <div data-tour="collections-tabs" role="group" aria-label="أقسام الشقق والتحصيل"
         className={`grid w-full min-w-0 gap-1.5 rounded-[21px] border border-[#deebe7] bg-[#eaf3f1] p-1.5 text-xs font-bold sm:gap-2 sm:p-2 ${isManager ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {([
-          { id: 'apartments', title: 'قائمة الشقق', label: 'كشف الشقق وسداد الوحدات', count: buildingApartments.length, icon: Building2 },
+          { id: 'apartments', title: `قائمة ${unitsLabel}`, label: `كشف ${unitsLabel} وسداد الوحدات`, count: buildingApartments.length, icon: Building2 },
           { id: 'payments', title: 'قائمة الإيصالات', label: 'سجل جميع الإيصالات والمدفوعات', count: buildingPayments.length, icon: Receipt },
           { id: 'audit', title: 'قائمة التدقيق', label: 'سجل تدقيق وتعديل الحسابات', count: buildingAuditLogs.length, icon: History },
         ] as const).filter(tab => tab.id !== 'audit' || isManager).map(({ id, title, label, count, icon: Icon }) => {
@@ -460,14 +462,14 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
       {activeSubTab === 'apartments' && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600" aria-live="polite" data-payment-filter-summary>
-            <strong>{statusFilter === 'outstanding' ? 'الشقق التي عليها متبقي' : statusFilter === 'all' ? 'كل الشقق' : paymentStateLabels[statusFilter]} · {filteredApartments.length.toLocaleString('ar-EG')} شقة</strong>
+            <strong>{statusFilter === 'outstanding' ? `${unitsLabel} التي عليها متبقي` : statusFilter === 'all' ? `كل ${unitsLabel}` : paymentStateLabels[statusFilter]} · {filteredApartments.length.toLocaleString('ar-EG')} {unitLabel}</strong>
             <span>المتبقي: {filteredApartments.reduce((sum, apt) => sum + calculateApartmentFinancials(apt, payments).remaining, 0).toLocaleString('ar-EG')} ج.م</span>
             {statusFilter === 'outstanding' && <button type="button" onClick={() => setStatusFilter('all')} className="min-h-11 font-bold text-teal-700">عرض كل الشقق</button>}
           </div>
           {filteredApartments.length === 0 ? (
             <div className="bg-white p-8 rounded-3xl border border-slate-200 text-center text-slate-400 text-xs space-y-2">
               <Building2 className="w-8 h-8 text-slate-300 mx-auto" />
-              <p>لا توجد شقق مطابقة للبحث أو الفلتر المختار.</p>
+              <p>لا توجد {unitsLabel} مطابقة للبحث أو الفلتر المختار.</p>
             </div>
           ) : (
             filteredApartments.map((apt) => {
@@ -480,7 +482,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                 <article key={apt.id} className="apartment-compact-card rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
                   <div className="flex items-center justify-between gap-3">
                     <button type="button" onClick={() => setDetailsApartment(apt)} title="عرض كشف حساب وتفاصيل الشقة والإيصالات" className="min-h-11 min-w-0 flex-1 text-right">
-                      <span className="block truncate text-sm font-bold text-slate-900">شقة {apt.unitNumber.replace('شقة ', '')} · {apt.residentName || 'بيانات الساكن غير مسجلة'}</span>
+                      <span className="block truncate text-sm font-bold text-slate-900">{unitLabel} {apt.unitNumber.replace('شقة ', '')} · {apt.residentName || 'بيانات الساكن غير مسجلة'}</span>
                       <span className={`mt-1 block text-xs ${isPaid ? 'text-emerald-700' : isOverdue ? 'text-rose-700' : 'text-slate-600'}`}>
                         <span className="apartment-payment-state" data-payment-status={paymentState}>{paymentStateLabels[paymentState]}</span>
                         {!isPaid && paymentState !== 'unconfigured' && ` · متبقي ${fin.remaining.toLocaleString()} ج.م`}
@@ -491,7 +493,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                     {isManager && <button type="button" onClick={() => handleOpenAddPayment(apt)} title="قيد دفعة سداد جديدة لهذه الشقة" className="min-h-11 shrink-0 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white">سداد</button>}
                   </div>
                   {isManager && <details className="mt-1 border-t border-slate-100 pt-1">
-                    <summary className="min-h-11 cursor-pointer py-3 text-xs text-slate-500">خيارات الشقة</summary>
+                    <summary className="min-h-11 cursor-pointer py-3 text-xs text-slate-500">خيارات {unitLabel}</summary>
                     <div className="flex flex-wrap gap-2 pb-1">
                       <button type="button" onClick={() => { setEditingApartment(apt); setIsAddAptModalOpen(true); }} title="تعديل بيانات الشقة" className="min-h-11 rounded-xl bg-slate-100 px-4 text-sm font-bold">تعديل بيانات الشقة</button>
                       <button type="button" onClick={() => setApartmentToDelete(apt)} title="حذف الشقة" className="min-h-11 rounded-xl border border-rose-200 px-4 text-sm font-bold text-rose-700">حذف الشقة</button>
