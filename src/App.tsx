@@ -1,6 +1,11 @@
 import {PaymentReceiptCenter} from './components/PaymentReceiptCenter';
 import {requestPaymentReceipt} from './services/paymentReceipts';
 import { isNeonBackend, saveNeonBuildingManagement, createNeonBuildingWithFinances } from './lib/neon';
+// Widen this dynamic projection to string so the Supabase type-level SQL parser
+// does not expand both long literal selections into an unrepresentable union.
+// Existing Supabase installations do not yet have the Neon-only property_kind column.
+const buildingSelectFields: string = buildingSelectFields;
+
 import { useBuildingReadOnly, SubscriptionReadOnlyNotice } from './components/SubscriptionReadOnlyNotice';
 import { IntroWindowLights } from './components/IntroWindowLights';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
@@ -184,7 +189,7 @@ function AppContent() {
           if (refreshError) throw refreshError;
           if (refreshed.session?.user.id !== user.id) throw new Error('Account changed during restore');
         }
-        const { data, error } = await supabase.from('buildings').select((isNeonBackend ? 'id,name,address,total_units,total_floors,property_kind,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone' : 'id,name,address,total_units,total_floors,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone')).order('created_at').abortSignal(requestController.signal);
+        const { data, error } = await supabase.from('buildings').select(buildingSelectFields).order('created_at').abortSignal(requestController.signal);
         if (cancelled || timedOut) return;
         if (error) throw error;
         if (!Array.isArray(data)) throw new Error('Incomplete building response');
@@ -435,7 +440,7 @@ function AppContent() {
       // Refresh the entities currently connected to Supabase.
       const { data: buildingRows, error: buildingError } = await supabase
         .from('buildings')
-        .select((isNeonBackend ? 'id,name,address,total_units,total_floors,property_kind,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone' : 'id,name,address,total_units,total_floors,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone'))
+        .select(buildingSelectFields)
         .order('created_at');
       if (managerScopeRef.current !== refreshScope) return;
       if (buildingError) throw buildingError;
