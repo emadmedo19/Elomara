@@ -4,7 +4,9 @@ import { isNeonBackend, saveNeonBuildingManagement, createNeonBuildingWithFinanc
 // Widen this dynamic projection to string so the Supabase type-level SQL parser
 // does not expand both long literal selections into an unrepresentable union.
 // Existing Supabase installations do not yet have the Neon-only property_kind column.
-const buildingSelectFields: string = buildingSelectFields;
+const buildingSelectFields: string = isNeonBackend
+  ? 'id,name,address,total_units,total_floors,property_kind,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone'
+  : 'id,name,address,total_units,total_floors,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager3_phone';
 
 import { useBuildingReadOnly, SubscriptionReadOnlyNotice } from './components/SubscriptionReadOnlyNotice';
 import { IntroWindowLights } from './components/IntroWindowLights';
