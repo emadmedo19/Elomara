@@ -2,7 +2,11 @@
 -- Existing records and older clients remain 'building'; unit counts and billing are unchanged.
 ALTER TABLE public.buildings ADD COLUMN IF NOT EXISTS property_kind text NOT NULL DEFAULT 'building';
 -- @statement
-ALTER TABLE public.buildings ADD CONSTRAINT building_property_kind_allowed CHECK (property_kind IN ('building','village','compound'));
+DO $migration$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'building_property_kind_allowed' AND conrelid = 'public.buildings'::regclass) THEN
+  ALTER TABLE public.buildings ADD CONSTRAINT building_property_kind_allowed CHECK (property_kind IN ('building','village','compound'));
+ END IF;
+END $migration$;
 -- @statement
 CREATE OR REPLACE FUNCTION public.create_manager_building(p_details jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
