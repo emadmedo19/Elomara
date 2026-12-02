@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
+import type { PropertyKind } from '../types';
+import { playProductId } from '../services/playPlans';
 import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { billingRequest, playBillingUnavailableMessage, PlayBilling, type PlayProduct, type PlayPurchase } from '../services/playBilling';
 
-export function usePlayBilling(buildingId: string | undefined, open: boolean, refresh: () => Promise<void>) {
+function productAllowed(propertyKind: PropertyKind, product: PlayProduct, allowed?: string[]) {
+  const term = product.basePlanId;
+  return (term === 'monthly' || term === 'annual')
+    && product.productId === playProductId(propertyKind, term)
+    && (allowed?.includes(product.productId) ?? propertyKind === 'building');
+}
+
+export function usePlayBilling(buildingId: string | undefined, propertyKind: PropertyKind, open: boolean, refresh: () => Promise<void>) {
   const [products, setProducts] = useState<PlayProduct[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,9 +52,10 @@ export function usePlayBilling(buildingId: string | undefined, open: boolean, re
         if (!context.available) { setMessage('الشراء غير متاح حاليًا. أعد تحميل الباقات بعد إتاحة الخدمة.'); return; }
         const catalog = await PlayBilling.catalog();
         if (disposed) return;
-        setProducts(catalog.products); setReady(true);
-        if (catalog.products.length === 0) setMessage('لم يعرض Google Play باقات لهذا الحساب. تأكد من تثبيت آخر نسخة من المتجر والانضمام للاختبار بنفس حساب Google، ثم أعد تحميل الباقات.');
-        else if (catalog.products.length < 2) setMessage('لم تكتمل أسعار الباقات من Google Play. حاول إعادة تحميل الباقات.');
+        const matchingProducts = catalog.products.filter(product => productAllowed(propertyKind, product, context.productIds));
+        setProducts(matchingProducts); setReady(true);
+        if (matchingProducts.length === 0) setMessage('لم يعرض Google Play باقات لهذا الحساب. تأكد من تثبيت آخر نسخة من المتجر والانضمام للاختبار بنفس حساب Google، ثم أعد تحميل الباقات.');
+        else if (matchingProducts.length < 2) setMessage('لم تكتمل أسعار الباقات من Google Play. حاول إعادة تحميل الباقات.');
         const purchaseListener = await PlayBilling.addListener('purchasesUpdated', data => { void verify(data.purchases); });
         if (disposed) { await purchaseListener.remove(); return; }
         handles.push(purchaseListener);
@@ -58,13 +68,15 @@ export function usePlayBilling(buildingId: string | undefined, open: boolean, re
       } finally { if (!disposed) setLoading(false); }
     })();
     return () => { disposed = true; for (const handle of handles) void handle.remove(); };
-  }, [buildingId, open, refresh, attempt]);
+  }, [buildingId, propertyKind, open, refresh, attempt]);
   const purchase = async (product: PlayProduct) => {
     if (!buildingId || busy) return;
     setBusy(true); setMessage('');
     try {
       const context = await billingRequest(buildingId, 'context');
-      if (!context.available) throw new Error('خدمة الاشتراك غير متاحة حاليًا.');
+      if (!context.available || !productAllowed(propertyKind, product, context.productIds)) {
+        throw new Error('الباقة غير متاحة للعقار الحالي. أعد تحميل الباقات.');
+      }
       const result = await PlayBilling.purchase({ productId: product.productId, offerToken: product.offerToken, accountId: context.accountId, profileId: context.profileId });
       // The native event also covers purchases completed after the original call or app restart.
       for (const item of result.purchases) await billingRequest(buildingId, 'verify', item.token);

@@ -6,10 +6,14 @@ The existing **المزيد → الاشتراك والباقات** screen uses 
 
 Package: `app.bunyan.residential`. Upload the signed `Elomara-Google-Play-AAB` artifact from **Build Neon Android candidate** on main to an internal test track. Use Play installation and license tester accounts; sideloaded APK tests do not establish billing readiness.
 
-| Product ID | Auto-renewing base plan ID | Billing period | Egypt price per building |
+| Product ID | Auto-renewing base plan ID | Billing period | Egypt price per property |
 | --- | --- | --- | --- |
-| `elomara_building_monthly` | `monthly` | P1M | EGP 99 |
+| `elomara_building_monthly` | `monthly` | P1M | EGP 109.99 |
 | `elomara_building_annual` | `annual` | P1Y | EGP 999 |
+| `elomara_compound_monthly` | `monthly` | P1M | EGP 199.99 |
+| `elomara_compound_annual` | `annual` | P1Y | EGP 1,799 |
+| `elomara_village_monthly` | `monthly` | P1M | EGP 299.99 |
+| `elomara_village_annual` | `annual` | P1Y | EGP 2,699 |
 
 Configure and activate these exact products/base plans and regional availability in Play Console. The UI uses `PricingPhase.getFormattedPrice()` only; no exchange-rate calculation or hardcoded fallback price. Residents pay nothing. No Play free trial is created: the existing server-calculated 14-day building trial stays unchanged. Buying during it starts the Play subscription immediately; Play's confirmation sheet shows the charge.
 
@@ -25,7 +29,9 @@ Purchasing is off by default. After Console products, backend credentials, migra
 
 ## Database and server behavior
 
-Apply `neon/migrations/012_google_play_billing.sql` using the existing direct Neon migration connection. The identical `supabase/migrations/20261113_google_play_billing.sql` is documentation under the repository-required migration path, **not an instruction to modify the legacy Supabase backend**. Prerequisite: the existing `building_subscriptions` / private subscription foundation already deployed in Neon. The migration adds a private, RLS-protected token ledger and a nullable billing-source column; it performs no data backfill, trial reset or user/building deletion. Do not run the old foundation against Neon as a substitute.
+For an existing deployment, apply `neon/migrations/038_property_subscription_products.sql` after the property types migration, independently of the app release. It expands the purchase ledger allowlist. The backend only offers compound and village products when this constraint is installed and the Android app supports the property catalog. Google Play Console is the source of the displayed and charged prices.
+
+For a fresh billing setup, apply `neon/migrations/012_google_play_billing.sql` using the existing direct Neon migration connection. The identical `supabase/migrations/20261113_google_play_billing.sql` is documentation under the repository-required migration path, **not an instruction to modify the legacy Supabase backend**. Prerequisite: the existing `building_subscriptions` / private subscription foundation already deployed in Neon. The migration adds a private, RLS-protected token ledger and a nullable billing-source column; it performs no data backfill, trial reset or user/building deletion. Do not run the old foundation against Neon as a substitute.
 
 The endpoint authenticates the existing Neon identity, checks current approved, enabled `building_admin` membership, then calls `purchases.subscriptionsv2.get`. Obfuscated account/profile IDs are deterministic SHA-256 hashes of domain-separated application administrator/building IDs. Both must match Google's response. A token cannot be moved to another building or account. Another current building manager can refresh existing subscriptions without receiving their tokens; claiming/restoring an unknown purchase requires the original purchasing administrator. Account transfer is not automated.
 

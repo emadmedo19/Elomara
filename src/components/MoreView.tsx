@@ -1,4 +1,6 @@
 import React, { useCallback, useId, useRef } from 'react';
+import type { PropertyKind } from '../types';
+import { playProductId, subscriptionPropertyLabels } from '../services/playPlans';
 import { usePlayBilling } from '../hooks/usePlayBilling';
 import { TourHelpButton } from './AppTour';
 import { Settings, CreditCard, CalendarDays, CalendarRange, ChevronDown } from 'lucide-react';
@@ -7,8 +9,8 @@ import { supabase } from '../lib/supabase';
 import { SettingsList, SettingsPage, type SettingsListItem } from './SettingsList';
 
 const subscriptionPlans = [
-  { id: 'elomara_building_monthly', title: 'شهري', interval: 'دفعة كل شهر', icon: CalendarDays },
-  { id: 'elomara_building_annual', title: 'سنوي', interval: 'دفعة كل سنة', icon: CalendarRange },
+  { term: 'monthly', title: 'شهري', interval: 'دفعة كل شهر', icon: CalendarDays },
+  { term: 'annual', title: 'سنوي', interval: 'دفعة كل سنة', icon: CalendarRange },
 ] as const;
 
 type VipCode = { id: string; code: string | null; created_at: string; status: 'available' | 'paused' | 'revoked' | 'used' };
@@ -17,7 +19,7 @@ const vipCodeStatus: Record<VipCode['status'], string> = {
   available: 'متاح', paused: 'موقوف', revoked: 'ملغي', used: 'مستخدم',
 };
 
-export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignOut }: { items: SettingsListItem[]; buildingId?: string; onBack: () => void; onOpenAppSettings: () => void; onSignOut: () => void }) {
+export function MoreView({ items, buildingId, propertyKind = 'building', onBack, onOpenAppSettings, onSignOut }: { items: SettingsListItem[]; buildingId?: string; propertyKind?: PropertyKind; onBack: () => void; onOpenAppSettings: () => void; onSignOut: () => void }) {
   const [showPlans, setShowPlans] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const planGroupId = useId();
@@ -29,7 +31,7 @@ export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignO
     const {data,error} = await supabase.rpc('get_building_subscription', {p_building_id:buildingId});
     if (activeBuilding.current === buildingId && !error && data) setSubscription(data as typeof subscription);
   }, [buildingId]);
-  const billing = usePlayBilling(buildingId, showPlans && subscription?.status !== 'vip', refreshSubscription);
+  const billing = usePlayBilling(buildingId, propertyKind, showPlans && subscription?.status !== 'vip', refreshSubscription);
   const [platformBuildings, setPlatformBuildings] = useState<Array<{id:string;name:string;status:string;plan?:string|null;trial_ends_at?:string|null;paid_through?:string|null}>>([]);
   useEffect(() => {
     if (!buildingId) { setSubscription(null); return; }
@@ -163,10 +165,12 @@ export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignO
   const codesBusy = loadingCodes || codeAction !== null;
   const eligible = promoApplied;
   const isVip = subscription?.status === 'vip';
-  const plans = subscriptionPlans.map(plan => ({
-    ...plan,
-    product: billing.products.find(product => product.productId === plan.id),
-  }));
+  const propertyLabel = subscriptionPropertyLabels[propertyKind];
+  const trialPropertyLabel = propertyKind === 'building' || propertyKind === 'village' ? `${propertyLabel} جديدة` : `${propertyLabel} جديد`;
+  const plans = subscriptionPlans.map(plan => {
+    const id = playProductId(propertyKind, plan.term);
+    return { ...plan, id, product: billing.products.find(product => product.productId === id) };
+  });
   const selectedPlan = plans.find(plan => plan.id === selectedPlanId && plan.product) ?? plans.find(plan => plan.product);
   const trialDays = Math.max(0, subscription?.days_remaining ?? 0);
   const trialProgress = Math.min(14, trialDays) / 14;
@@ -244,7 +248,7 @@ export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignO
     </div>
   </section>}{showPlans && <section dir="rtl" className="mx-4 my-4 space-y-4">
     {!isVip && <fieldset className="min-w-0 space-y-3">
-      <legend className="mb-2 text-lg font-bold">باقات العمارة</legend>
+      <legend className="mb-2 text-lg font-bold">باقات ال{propertyLabel}</legend>
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {plans.map(({ id, title, interval, icon: Icon, product }) => (
           <label key={id} className="relative min-w-0">
@@ -253,7 +257,7 @@ export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignO
             <span className="flex h-full min-h-32 flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-slate-900 shadow-sm transition duration-200 peer-enabled:cursor-pointer peer-checked:-translate-y-0.5 peer-checked:border-sky-600 peer-checked:bg-sky-50 peer-checked:shadow-md peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-sky-600 motion-reduce:transform-none motion-reduce:transition-none">
               <span className="flex items-center gap-2 font-bold"><Icon size={18} aria-hidden="true" className="shrink-0 text-sky-700" />{title}</span>
               <span className="break-words text-sm font-extrabold tabular-nums sm:text-lg">{product?.price || 'السعر متاح عبر Google Play'}</span>
-              <span className="mt-auto text-xs text-slate-600">{interval} لكل عمارة</span>
+              <span className="mt-auto text-xs text-slate-600">{interval} لكل {propertyLabel}</span>
             </span>
           </label>
         ))}
@@ -261,7 +265,7 @@ export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignO
       {selectedPlan?.product && <button type="button" disabled={!canPurchase}
         onClick={() => selectedPlan.product && void billing.purchase(selectedPlan.product)}
         className="min-h-11 w-full rounded-xl bg-slate-900 px-4 py-2.5 font-bold text-white transition-transform enabled:active:scale-[.98] disabled:opacity-50 motion-reduce:transform-none motion-reduce:transition-none">
-        {selectedPlan.id === 'elomara_building_monthly' ? 'اشتراك شهري' : 'اشتراك سنوي'}
+        {selectedPlan.term === 'monthly' ? 'اشتراك شهري' : 'اشتراك سنوي'}
       </button>}
     </fieldset>}
     {buildingId && subscription && <div className="rounded-2xl border border-sky-100 bg-sky-50 p-3 text-sm text-slate-900">
@@ -272,14 +276,14 @@ export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignO
         <div className="h-full origin-right rounded-full bg-sky-600 transition-transform motion-reduce:transition-none" style={{ transform: `scaleX(${trialProgress})` }} />
       </div>}
       {subscription.status !== 'vip' && subscription.paid_through && <p>تاريخ التجديد: {new Date(subscription.paid_through).toLocaleDateString('ar-EG')}</p>}
-      {subscription.status === 'expired' && <p>لم يتم تقييد استخدام العمارة؛ الدفع الإلكتروني قيد التجهيز.</p>}
+      {subscription.status === 'expired' && <p>لم يتم تقييد استخدام ال{propertyLabel}؛ الدفع الإلكتروني قيد التجهيز.</p>}
     </div>}
     {isVip ? <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
       <p className="font-bold">اشتراك VIP مجاني مدى الحياة</p>
-      <p className="mt-2 text-sm">تم تفعيل الاشتراك المجاني الدائم لهذه العمارة. لن يُطلب منك اشتراك شهري أو سنوي أو تجديد.</p>
+      <p className="mt-2 text-sm">تم تفعيل الاشتراك المجاني الدائم لهذا العقار. لن يُطلب منك اشتراك شهري أو سنوي أو تجديد.</p>
       {subscription?.paid_through && <button type="button" onClick={() => void billing.manage()} className="mt-3 rounded-lg border border-emerald-300 px-3 py-2 text-sm">إدارة اشتراك Google Play السابق</button>}
     </div> : <>
-    <p className="text-sm text-slate-500">14 يوم تجربة مجانية لكل عمارة جديدة. السكان يستخدمون التطبيق مجانًا.</p>
+    <p className="text-sm text-slate-500">14 يوم تجربة مجانية لكل {trialPropertyLabel}. السكان يستخدمون التطبيق مجانًا.</p>
     {billing.ready && <div className="grid grid-cols-2 gap-2 text-sm"><button disabled={billing.busy} onClick={() => void billing.restore()} className="rounded-lg border border-slate-300 px-3 py-2">استعادة المشتريات</button><button onClick={() => void billing.manage()} className="rounded-lg border border-slate-300 px-3 py-2">إدارة أو إلغاء الاشتراك</button></div>}
     {billing.loading && <p role="status" className="text-sm">جارٍ تحميل أسعار Google Play...</p>}
     {billing.products.length < 2 && <button type="button" disabled={billing.loading || billing.busy} onClick={billing.reload} className="rounded-lg border border-slate-300 px-3 py-2 disabled:opacity-50">إعادة تحميل الباقات</button>}
@@ -296,7 +300,7 @@ export function MoreView({ items, buildingId, onBack, onOpenAppSettings, onSignO
       {eligible && <p className="text-sm text-emerald-700">عرض المؤسسين لأول 10 عمارات محفوظ. لا يُطبق أي خصم إلا إذا كان مُعدًا ومتحققًا منه عبر Google Play؛ الشراء الحالي بالسعر الظاهر من المتجر.</p>}
       </div>
     </details>}
-    <p className="text-sm text-slate-500">الاشتراك للعمارة كاملة بواسطة مديرها فقط. يتجدد تلقائيًا حتى إلغائه من Google Play. لا توجد قيود دفع على استخدام التطبيق.</p>
+    <p className="text-sm text-slate-500">الاشتراك للعقار بالكامل بواسطة مدير العقار فقط. يتجدد تلقائيًا حتى إلغائه من Google Play. لا توجد قيود دفع على استخدام التطبيق.</p>
     </>}
   </section>}</SettingsPage>;
 }

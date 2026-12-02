@@ -29,7 +29,10 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
     @PluginMethod public void catalog(PluginCall call) {
         connected(call, () -> {
             List<QueryProductDetailsParams.Product> requested = new ArrayList<>();
-            for (String id : Arrays.asList("elomara_building_monthly", "elomara_building_annual"))
+            for (String id : Arrays.asList(
+                    "elomara_building_monthly", "elomara_building_annual",
+                    "elomara_compound_monthly", "elomara_compound_annual",
+                    "elomara_village_monthly", "elomara_village_annual"))
                 requested.add(QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(BillingClient.ProductType.SUBS).build());
             billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(requested).build(), (result, details) -> {
                 if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) { call.reject("Unable to load Play prices"); return; }

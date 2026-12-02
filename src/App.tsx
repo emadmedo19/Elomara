@@ -1578,7 +1578,7 @@ function AppContent() {
 
         {/* Content Body */}
         <main onClickCapture={currentTab === "more" || currentTab === "app-settings" ? undefined : subscriptionGate.blockActions} onSubmitCapture={subscriptionGate.blockSubmit} data-tour="manager-page" data-tour-page={currentTab} className="flex-1 p-3 pb-28 sm:p-6 sm:pb-28 max-w-7xl mx-auto w-full">
-          {currentTab === 'more' && <MoreView buildingId={isAdmin ? currentBuilding.id : ''} onBack={() => goBack('dashboard')} onOpenAppSettings={() => setCurrentTab('app-settings')} onSignOut={() => void signOut()} items={[
+          {currentTab === 'more' && <MoreView key={currentBuilding.id} buildingId={isAdmin ? currentBuilding.id : ''} propertyKind={currentBuilding.propertyKind} onBack={() => goBack('dashboard')} onOpenAppSettings={() => setCurrentTab('app-settings')} onSignOut={() => void signOut()} items={[
             ...(isAdmin ? [{ id: 'exceptional', label: 'التحصيلات الاستثنائية', icon: Wallet, tone: 'teal' as const, onClick: () => setCurrentTab('exceptional-collections') }] : []),
             { id: 'services', label: 'دليل الخدمات وأرقام الفنيين', icon: Wrench, tone: 'teal', onClick: () => setCurrentTab('services') },
             { id: 'polls', label: 'استطلاعات الرأي', icon: BarChart3, tone: 'violet', onClick: () => setCurrentTab('polls') },

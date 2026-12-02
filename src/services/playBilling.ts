@@ -17,12 +17,12 @@ export function playBillingUnavailableMessage(): string | null {
 }
 export const hasPlayBilling = () => playBillingUnavailableMessage() === null;
 export async function billingRequest(buildingId: string, action: 'context' | 'verify' | 'refresh', token?: string) {
-  const { data, error } = await supabase.functions.invoke('play-billing', { body: { buildingId, action, ...(token ? { token } : {}) } });
+  const { data, error } = await supabase.functions.invoke('play-billing', { body: { buildingId, action, ...(action === 'context' ? { catalogVersion: 2 } : {}), ...(token ? { token } : {}) } });
   if (error || data?.error) {
     const status = error && 'context' in error && error.context instanceof Response ? error.context.status : undefined;
     if (status === 401) throw new Error('تعذر تأكيد تسجيل الدخول. سجّل الدخول مجددًا ثم أعد تحميل الباقات.');
     if (status === 403) throw new Error('شراء اشتراك العمارة متاح لمدير العمارة المعتمد فقط. السكان يستخدمون التطبيق مجانًا.');
     throw new Error('تعذر الاتصال بخدمة الاشتراكات. حاول إعادة تحميل الباقات.');
   }
-  return data as { available?: boolean; accountId: string; profileId: string; verified?: boolean; pending?: boolean };
+  return data as { available?: boolean; productIds?: string[]; accountId: string; profileId: string; verified?: boolean; pending?: boolean };
 }

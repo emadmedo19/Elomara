@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { importPKCS8, SignJWT, createRemoteJWKSet, jwtVerify } from 'jose';
 import { authenticatedUser, pool } from '../database.mjs';
-import { PLAY_PACKAGE, verifiedEntitlement } from '../play-policy.mjs';
+import { PLAY_PACKAGE, playProductsForProperty, verifiedEntitlement } from '../play-policy.mjs';
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const accountId = (id: string) => hash(`elomara:play:admin:${id}`);
@@ -43,10 +43,15 @@ export async function verifyToken(token: string, actor?: { id: string; building:
       const { rowCount } = await db.query(`SELECT 1 FROM public.profiles WHERE id=$1 AND building_id=$2 AND role='building_admin' AND approved=true AND disabled_at IS NULL FOR SHARE`, [user, building]);
       if (!rowCount) throw new Error('Building administrator required');
     }
-    await db.query('SELECT id FROM public.buildings WHERE id=$1 FOR UPDATE', [building]);
+    const { rows: [property] } = await db.query(
+      "SELECT COALESCE(to_jsonb(b)->>'property_kind', 'building') AS kind FROM public.buildings b WHERE b.id=$1 FOR UPDATE", [building]);
+    if (!property) throw new Error('Building unavailable');
     const purchase = await play(`purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`);
     if (purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId !== accountId(user) || purchase.externalAccountIdentifiers?.obfuscatedExternalProfileId !== profileId(building)) throw new Error('Play account binding mismatch');
     const entitlement = verifiedEntitlement(purchase);
+    if (known ? known.product_id !== entitlement.product : property.kind !== entitlement.propertyKind) {
+      throw new Error('Play product does not match this property');
+    }
     if (checkRefund || entitlement.active) {
       // Check active orders on restore and reconciliation too, so a missed RTDN cannot resurrect a refund.
       const latestOrder = purchase.lineItems?.[0]?.latestSuccessfulOrderId || purchase.latestOrderId;
@@ -95,9 +100,18 @@ export default async function handle(request: Request): Promise<Response> {
     if (raw.length > 8192) return Response.json({error:'Request too large'}, {status:413,headers});
     const body = JSON.parse(raw);
     if (typeof body.buildingId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.buildingId)) return Response.json({error:'Invalid building'}, {status:400,headers});
-    const { rows: [member] } = await pool.query(`SELECT building_id FROM public.profiles WHERE id=$1 AND role='building_admin' AND approved=true AND disabled_at IS NULL AND building_id=$2`, [user.id, body.buildingId]);
+    const { rows: [member] } = await pool.query(`SELECT p.building_id, COALESCE(to_jsonb(b)->>'property_kind', 'building') AS kind FROM public.profiles p JOIN public.buildings b ON b.id=p.building_id WHERE p.id=$1 AND p.role='building_admin' AND p.approved=true AND p.disabled_at IS NULL AND p.building_id=$2`, [user.id, body.buildingId]);
     if (!member) return Response.json({ error: 'Building administrator required' }, { status: 403, headers });
-    if (body.action === 'context') return Response.json({ available: process.env.GOOGLE_PLAY_BILLING_ENABLED === 'true' && !!process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, accountId: accountId(user.id), profileId: profileId(member.building_id) }, { headers });
+    if (body.action === 'context') {
+      let productIds = playProductsForProperty(member.kind);
+      if (member.kind !== 'building') {
+        const { rows: [catalog] } = await pool.query(
+          "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conrelid='private.play_purchases'::regclass AND conname='play_purchases_property_product_check' AND convalidated) AS ready");
+        if (body.catalogVersion !== 2 || !catalog?.ready) productIds = [];
+      }
+      const available = productIds.length > 0 && process.env.GOOGLE_PLAY_BILLING_ENABLED === 'true' && !!process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON;
+      return Response.json({ available, productIds, accountId: accountId(user.id), profileId: profileId(member.building_id) }, { headers });
+    }
     if (body.action === 'verify' && typeof body.token === 'string' && body.token.length > 0 && body.token.length < 4096) {
       return Response.json(await verifyToken(body.token, { id: user.id, building: member.building_id }), { headers });
     }
