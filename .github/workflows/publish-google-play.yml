@@ -156,7 +156,7 @@ jobs:
               if uploaded.get("sha256","").lower()!=hashlib.sha256(data).hexdigest():
                   raise RuntimeError("Uploaded AAB digest does not match.")
               print("Bundle uploaded and SHA256 verified. Version code:",code,flush=True)
-              release={"name":"Elomara "+str(code),"versionCodes":[str(code)],"status":"completed","releaseNotes":[{"language":"ar","text":"تحسينات وإصلاحات لرفع جودة التطبيق."}]}
+              release={"name":"Elomara "+str(code),"versionCodes":[str(code)],"status":"completed","releaseNotes":[{"language":"ar","text":"إشعار اختياري عند توفر تحديث جديد على Google Play، مع إمكانية متابعة استخدام التطبيق دون تعطيل."}]}
               call("PUT",base+"/tracks/production",json={"track":"production","releases":[release]})
               call("POST",base+":validate")
               call("POST",base+":commit",params={"changesInReviewBehavior":"ERROR_IF_IN_REVIEW"})

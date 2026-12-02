@@ -28,7 +28,7 @@ Owner decision (2026-11-06): the app currently visible to the owner is the desir
 
 - Work directly on `main`. Do not create feature, fix, recovery, migration, or temporary branches or branch-based worktrees unless the owner explicitly changes this policy.
 - Do not require or open pull requests for routine changes. Commit and push scoped, verified changes directly to `main`.
-- Standing owner authorization (2026-11-09): after implementing and verifying an owner-requested change, commit and push it to `main` immediately and let the normal APK/OTA workflows publish it. The owner explicitly approved publishing the payment fixes and said to upload future requested changes directly without asking again. This authorization covers the requested scope and its normal deployment; it does not authorize unrelated changes, purchases, destructive data operations, or restoring canceled work. If a mandatory external approval gate blocks publication, report its stated reason and request only the approval that gate requires.
+- Historical owner authorization (2026-11-09; superseded for release delivery by the Play-only policy below): after implementing and verifying an owner-requested change, commit and push it to `main` immediately and let the normal APK/OTA workflows publish it. The owner explicitly approved publishing the payment fixes and said to upload future requested changes directly without asking again. This authorization covers the requested scope and its normal deployment; it does not authorize unrelated changes, purchases, destructive data operations, or restoring canceled work. If a mandatory external approval gate blocks publication, report its stated reason and request only the approval that gate requires.
 - Before editing, inspect `git status` and preserve any existing uncommitted work. Never reset, discard, or overwrite another session's changes.
 - With a clean working tree, synchronize before starting:
 
@@ -44,22 +44,11 @@ git pull --ff-only origin main
 - All automated builds and OTA releases must use `main`. Manual release runs must also be restricted to `refs/heads/main`.
 - If access, tools, or protection rules prevent an operation, report the exact limitation and completed changes; never claim a push, deletion, or check that did not happen.
 
-2. Over-The-Air (OTA) Update Lifecycle
-How OTA Works in Elomara
-The OTA deployment pipeline is defined in .github/workflows/bunyan-ota.yml.
-It triggers on pushes to main or manual runs on main only.
-The pipeline executes:
-npm install
-npm run build
-Bundles dist/ into ${GITHUB_SHA}.zip and updates latest.json in the Supabase Storage bunyan-ota bucket.
-Deploys the manifest with bundleId = ${GITHUB_SHA}.
-AI Constraints for OTA:
-Never break npm run build: If the build fails, the OTA pipeline will fail, and updates will not reach end users.
-Client-side LiveUpdate protection:
-The client update logic is located in src/main.tsx (initializeLiveUpdates) and uses @capawesome/capacitor-live-update.
-Do NOT modify the core bundle validation, checksum matching, or reload logic in src/main.tsx unless explicitly requested.
-Do NOT change autoUpdateStrategy: 'none' in capacitor.config.ts.
-Commit SHA awareness: OTA deploys commits pushed directly to main. Keep its validation and build checks passing.
+2. Google Play-only release lifecycle (owner decision, 2026-12-02)
+- All routine changes are committed to main and tested without automatically reaching installed Android apps. Do not publish OTA updates on either Neon or legacy Supabase, including manual runs. Preserve the frozen OTA manifests and bundles for older clients; do not delete them as part of this transition.
+- Publish production updates only when the owner explicitly requests a release. Use .github/workflows/publish-google-play.yml on main. Its explicit release trigger uses [publish play] and [hold ota]; the workflow validates the source, signing identity, version code and Google Play state, then submits the signed AAB for review. Never replace an unfinished release. Google review remains mandatory.
+- Play builds use VITE_PLAY_ONLY=true: no OTA checks or downloads. Google Play update eligibility is checked locally through the native PlayStoreUpdates bridge; the notification is optional and never blocks use. Keep existing session and data behavior intact.
+- Routine code commits must not trigger a production release. Do not manually publish frozen OTA bundles or bypass release gates.
 3. Project Architecture & Directory Structure
 Adhere strictly to the existing modular structure in src/:
 src/

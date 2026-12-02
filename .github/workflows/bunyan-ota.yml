@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ false }} # Legacy OTA permanently disabled by owner
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

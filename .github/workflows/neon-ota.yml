@@ -1,13 +1,7 @@
 name: Neon OTA
 
+# Frozen: release updates through Google Play only. Retain existing OTA files for older clients.
 on:
-  push:
-    branches: [main]
-    # Test-only changes must not contact production Neon or publish an OTA.
-    paths-ignore:
-      - 'tests/**'
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/android-offline-validation.yml'
   workflow_dispatch:
 
 concurrency:
@@ -20,7 +14,7 @@ permissions:
 jobs:
   publish:
     # An explicitly staged candidate must pass the isolated CI before manual release.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[hold ota]'))
+    if: ${{ false }} # OTA permanently disabled by owner
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
