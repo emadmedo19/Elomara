@@ -1,105 +1,178 @@
-name: Publish Elomara AAB to Google Play (manual)
-
+name: Publish Elomara to Google Play (explicit release)
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-google-play.yml'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: elomara-google-play-main
+  group: elomara-play-production
   cancel-in-progress: false
-
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+  build:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (contains(github.event.head_commit.message, '[publish play]') && contains(github.event.head_commit.message, '[hold ota]')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RELEASE_SOURCE_SHA: ${{ github.sha }}
+      VITE_PLAY_ONLY: 'true'
     steps:
-      - name: Checkout main
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preflight release state before expensive build
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python -m pip install 'google-auth==2.40.3' 'requests==2.32.5'
+          python - <<'PY'
+          import os, json, sys
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import AuthorizedSession
+          creds=service_account.Credentials.from_service_account_info(json.loads(os.environ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"]),scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          s=AuthorizedSession(creds)
+          response=s.get("https://androidpublisher.googleapis.com/androidpublisher/v3/applications/app.bunyan.residential/tracks/production/releases",timeout=30)
+          response.raise_for_status()
+          releases=response.json().get("releases",[])
+          if not releases or any(r.get("releaseLifecycleState")!="RELEASE_LIFECYCLE_STATE_PUBLISHED" for r in releases):
+              sys.exit("Production has an unfinished release; no build or upload attempted.")
+          if not any(int(a.get("versionCode",0))>=1794739011 for r in releases for a in r.get("activeArtifacts",[])):
+              sys.exit("The current transition release is not published yet.")
+          print("Previous production release is published; safe to build.")
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - uses: android-actions/setup-android@v3
         with:
-          node-version: '24'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Configure production Neon backend and OTA endpoints
+          packages: 'platform-tools'
+      - name: Install Android SDK and dependencies
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          npm ci
+          npm ci --prefix neon
+          python -m pip install cairosvg pillow
+          python .github/scripts/generate_brand_assets.py
+      - name: Resolve existing Neon production endpoints (no database queries)
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: |
-          npm ci --prefix neon
-          node neon/scripts/runtime-config.mjs
-
-      - name: Install image tools
-        run: python -m pip install cairosvg pillow
-
-      - name: Generate current branding assets
-        run: python .github/scripts/generate_brand_assets.py
-
-      - name: Install app dependencies
-        run: npm ci
-
-      - name: TypeScript check
-        run: npm run lint
-
-      - name: Verify signing safeguards
-        run: PYTHONDONTWRITEBYTECODE=1 python tests/test_android_signing.py
-
-      - name: Build web app
-        run: npm run build
+        run: node neon/scripts/runtime-config.mjs
+      - name: Verify source and build Play-only package
         env:
-          VITE_BUILD_ID: ${{ github.sha }}
-
-      - name: Sync Capacitor Android
-        run: npx cap sync android
-
-      - name: Restore original signing identity from Neon
+          VITE_BUILD_ID: ${{ env.RELEASE_SOURCE_SHA }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SOURCE_SHA"
+          node --test tests/neonClient.test.mjs tests/otaUpdates.test.mjs tests/paymentTotals.test.mjs
+          npm run lint
+          npm run build
+          node -e "const r=require('./dist/elomara-runtime.json');if(r.backend!=='neon'||r.buildId!==process.env.RELEASE_SOURCE_SHA)throw Error('Incorrect embedded release identity')"
+          npx cap sync android
+      - name: Restore the original upload signing key
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          SIGNING_WORKDIR: ${{ runner.temp }}/elomara-android-signing
-        run: |
-          npm ci --prefix neon
-          node neon/scripts/download-signing.mjs
-
-      - name: Configure stable Android signing
+          SIGNING_WORKDIR: ${{ runner.temp }}/elomara-play-signing
+        run: node neon/scripts/download-signing.mjs
+      - name: Validate original signing identity
         env:
-          SIGNING_WORKDIR: ${{ runner.temp }}/elomara-android-signing
-        run: python .github/scripts/prepare_android_signing.py
-
-      - name: Build signed release AAB
+          SIGNING_WORKDIR: ${{ runner.temp }}/elomara-play-signing
+        run: |
+          env -u NEON_SIGNING_BUNDLE_FILE PYTHONDONTWRITEBYTECODE=1 python tests/test_android_signing.py
+          python .github/scripts/prepare_android_signing.py
+      - name: Build signed AAB
         working-directory: android
         run: bash ./gradlew :app:bundleRelease
-
-      - name: Verify signed AAB
+      - name: Verify signed bundle and source identity
         run: |
           set -euo pipefail
           BUNDLE=android/app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify "$BUNDLE"
-          test -s "$BUNDLE"
-
-      - name: Upload AAB to Google Play closed testing
-        uses: r0adkll/upload-google-play@v1
+          unzip -p "$BUNDLE" base/assets/public/elomara-runtime.json > "$RUNNER_TEMP/play-runtime.json"
+          node -e "const r=require(process.env.RUNNER_TEMP+'/play-runtime.json');if(r.backend!=='neon'||r.buildId!==process.env.RELEASE_SOURCE_SHA)throw Error('Packaged release mismatch');console.log('Embedded Play release identity verified:',r.buildId)"
+          mkdir -p release-play
+          cp "$BUNDLE" release-play/Elomara.aab
+          (cd release-play && sha256sum Elomara.aab > SHA256SUMS.txt)
+          printf '%s\n' "Source: $RELEASE_SOURCE_SHA" "Package: app.bunyan.residential" > release-play/BUILD.txt
+      - uses: actions/upload-artifact@v4
         with:
-          serviceAccountJsonPlainText: ${{ secrets.ELOMARA_PLAY_PUBLISHER_JSON }}
-          packageName: app.bunyan.residential
-          releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          track: alpha
-          status: completed
-
+          name: Elomara-Google-Play-AAB
+          path: release-play/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Submit validated production release for review
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python - <<'PY'
+          import os,json,hashlib,sys
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import AuthorizedSession
+          creds=service_account.Credentials.from_service_account_info(json.loads(os.environ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"]),scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          s=AuthorizedSession(creds)
+          package="app.bunyan.residential"
+          host="https://androidpublisher.googleapis.com"
+          root=host+"/androidpublisher/v3/applications/"+package
+          def call(method,url,**kw):
+              print("Google Play request:",method,url.rsplit("/",1)[-1].split(":")[-1] if ":" in url.rsplit("/",1)[-1] else ("edit" if url.rsplit("/",1)[-1].isdigit() else url.rsplit("/",1)[-1]),flush=True)
+              resp=s.request(method,url,timeout=180,**kw)
+              if not resp.ok:
+                  try:
+                      err=resp.json().get("error",{})
+                      print("Google Play API error:",method,url.split("/edits/")[-1].split("/")[-1],resp.status_code,err.get("status"),str(err.get("message",""))[:500],flush=True)
+                  except ValueError:
+                      print("Google Play HTTP status:",resp.status_code,flush=True)
+                  raise RuntimeError("Google Play request failed")
+              return resp.json() if resp.content else {}
+          published=call("GET",root+"/tracks/production/releases").get("releases",[])
+          if not published or any(x.get("releaseLifecycleState")!="RELEASE_LIFECYCLE_STATE_PUBLISHED" for x in published):
+              sys.exit("Unexpected production release state; inspect Console before any changes.")
+          old_codes={int(a["versionCode"]) for x in published for a in x.get("activeArtifacts",[]) if a.get("versionCode")}
+          if not old_codes:
+              sys.exit("Current production version could not be verified.")
+          edit=None
+          committed=False
+          try:
+              edit=call("POST",root+"/edits",json={})["id"]
+              base=root+"/edits/"+edit
+              track=call("GET",base+"/tracks/production")
+              previous=track.get("releases",[])
+              if not previous or any(x.get("status")!="completed" for x in previous):
+                  raise RuntimeError("Existing draft or staged release; refusing to overwrite.")
+              data=open("release-play/Elomara.aab","rb").read()
+              uploaded=call("POST",host+"/upload/androidpublisher/v3/applications/"+package+"/edits/"+edit+"/bundles",params={"uploadType":"media"},headers={"Content-Type":"application/octet-stream"},data=data)
+              code=int(uploaded["versionCode"])
+              if code<=max(old_codes):
+                  raise RuntimeError("Version code is not newer than production.")
+              if uploaded.get("sha256","").lower()!=hashlib.sha256(data).hexdigest():
+                  raise RuntimeError("Uploaded AAB digest does not match.")
+              print("Bundle uploaded and SHA256 verified. Version code:",code,flush=True)
+              release={"name":"Elomara "+str(code),"versionCodes":[str(code)],"status":"completed","releaseNotes":[{"language":"ar","text":"تحسينات وإصلاحات لرفع جودة التطبيق."}]}
+              call("PUT",base+"/tracks/production",json={"track":"production","releases":[release]})
+              call("POST",base+":validate")
+              call("POST",base+":commit",params={"changesInReviewBehavior":"ERROR_IF_IN_REVIEW"})
+              committed=True
+              print("Production release committed for automatic review. Check actual lifecycle below.",flush=True)
+              states=call("GET",root+"/tracks/production/releases").get("releases",[])
+              for release in states:
+                  print("Release state:",release.get("releaseLifecycleState"),"versions:",[a.get("versionCode") for a in release.get("activeArtifacts",[])],flush=True)
+          finally:
+              if edit and not committed:
+                  try:
+                      call("DELETE",root+"/edits/"+edit)
+                      print("Uncommitted edit discarded.",flush=True)
+                  except Exception:
+                      print("Could not discard temporary edit; no further action taken.",flush=True)
+          PY
       - name: Remove private signing files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/elomara-android-signing"
+        run: rm -rf "$RUNNER_TEMP/elomara-play-signing"

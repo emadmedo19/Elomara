@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
+const playOnly = import.meta.env.VITE_PLAY_ONLY === 'true';
 const isNeonCandidate = import.meta.env?.VITE_BACKEND_PROVIDER === 'neon' && import.meta.env?.VITE_NEON_CANDIDATE === 'true';
 
 const LEGACY_OTA_BASE = 'https://yvoylicirtdarroqcxoq.supabase.co/storage/v1/object/public/bunyan-ota';
@@ -69,6 +70,7 @@ async function markCurrentBundleReady(): Promise<boolean> {
 }
 
 export function checkForOtaUpdate(options: { automatic?: boolean } = {}): Promise<void> {
+  if (playOnly) return Promise.resolve();
   if (!OTA_BASE || (isNeonCandidate && !OTA_BASE.startsWith('https://'))) return Promise.resolve();
   if (checking) return checking;
   if (applying) return Promise.resolve();
@@ -146,6 +148,11 @@ let started = false;
 export function initializeLiveUpdates() {
   if (started || !Capacitor.isNativePlatform()) return;
   started = true;
+  // Play-only packages never fetch or offer a frozen, potentially older OTA.
+  if (playOnly) {
+    initialization ??= markCurrentBundleReady();
+    return;
+  }
   void checkForOtaUpdate();
   void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
     if (isActive) void checkForOtaUpdate({ automatic: true });

@@ -8,9 +8,10 @@ const legacyBase = 'https://yvoylicirtdarroqcxoq.supabase.co/storage/v1/object/p
 const neonBase = 'https://br-ancient-thunder-be36ds8e.storage.c-9.us-east-2.aws.neon.tech/bunyan-ota';
 const makeManifest = base => ({ bundleId: id, url: `${base}/bundles/${id}.zip`, checksum: 'c'.repeat(64) });
 const manifest = makeManifest(legacyBase);
-const compile = candidate => build({
+const compile = (candidate, playOnly = false) => build({
   entryPoints: ['src/services/otaUpdates.ts'], bundle: true, write: false, platform: 'node', format: 'cjs',
-  define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify('b'.repeat(40)),
+  define: { 'import.meta.env.VITE_PLAY_ONLY': JSON.stringify(playOnly ? 'true' : 'false'),
+    'import.meta.env.VITE_BUILD_ID': JSON.stringify('b'.repeat(40)),
     'import.meta.env.VITE_BACKEND_PROVIDER': JSON.stringify(candidate ? 'neon' : 'supabase'),
     'import.meta.env.VITE_NEON_CANDIDATE': JSON.stringify(candidate ? 'true' : 'false'),
     'import.meta.env.VITE_OTA_BASE_URL': JSON.stringify(candidate ? neonBase : '') },
@@ -22,6 +23,7 @@ const compile = candidate => build({
 
 const compiled = await compile(false);
 const compiledCandidate = await compile(true);
+const compiledPlayOnly = await compile(true, true);
 
 function setup(options = {}) {
   const calls = [];
@@ -45,7 +47,7 @@ function setup(options = {}) {
     Date: options.clock ? { now: () => options.clock.now } : Date,
     fetch: async () => { calls.push('fetch'); if (options.offline) throw Error('offline'); return { ok: true, json: async () => options.manifest ?? (options.candidate ? makeManifest(neonBase) : manifest) }; },
   };
-  vm.runInNewContext((options.candidate ? compiledCandidate : compiled).outputFiles[0].text, context);
+  vm.runInNewContext((options.playOnly ? compiledPlayOnly : options.candidate ? compiledCandidate : compiled).outputFiles[0].text, context);
   return { api: context.module.exports, calls, mock, cleanupCalls };
 }
 
@@ -204,4 +206,16 @@ test('offline and invalid automatic checks do not delay successful recovery', as
   await api.checkForOtaUpdate({ automatic: true });
   assert.equal(calls.filter(c => c === 'fetch').length, 3);
   assert.equal(api.getOtaSnapshot().manifest.bundleId, id);
+});
+
+
+test('Play-only native packages mark readiness but never check, download, or offer legacy OTA', async () => {
+  const { api, calls, mock } = setup({ candidate: true, playOnly: true });
+  api.initializeLiveUpdates();
+  await api.checkForOtaUpdate();
+  await api.checkForOtaUpdate({ automatic: true });
+  await api.applyOtaUpdate();
+  assert.deepEqual(calls, ['ready']);
+  assert.equal(mock.resume, undefined);
+  assert.equal(api.getOtaSnapshot().manifest, null);
 });
