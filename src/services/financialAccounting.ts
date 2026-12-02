@@ -154,8 +154,16 @@ export function calculateBuildingFinancials(
   let pendingCount = 0;
   let overdueCount = 0;
 
+  // Group the ledger once rather than scanning every receipt for every unit.
+  // This preserves calculations while keeping large villages responsive.
+  const paymentsByApartment = new Map<string, Payment[]>();
+  for (const payment of payments) {
+    const group = paymentsByApartment.get(payment.apartmentId);
+    if (group) group.push(payment);
+    else paymentsByApartment.set(payment.apartmentId, [payment]);
+  }
   buildingApts.forEach((apt) => {
-    const fin = calculateApartmentFinancials(apt, payments, periodMonth);
+    const fin = calculateApartmentFinancials(apt, paymentsByApartment.get(apt.id) || [], periodMonth);
     totalExpectedDues += fin.totalDue;
     settledDues += Math.max(0, fin.totalDue - fin.remaining);
     totalCollected += fin.totalPaid;
