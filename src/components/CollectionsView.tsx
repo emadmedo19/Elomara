@@ -1,5 +1,5 @@
 import {requestPaymentReceipt} from '../services/paymentReceipts';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { Building, Apartment, Payment, PaymentStatus, UserRole, PaymentAuditLog } from '../types';
@@ -98,6 +98,22 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     (l) => !l.buildingId || l.buildingId === currentBuilding.id
   );
 
+  // Calculate per-unit financial state once per ledger change, not repeatedly
+  // for every filter, row and summary on each render.
+  const financialsByApartment = useMemo(() => {
+    const grouped = new Map<string, Payment[]>();
+    for (const payment of payments) {
+      const existing = grouped.get(payment.apartmentId);
+      if (existing) existing.push(payment);
+      else grouped.set(payment.apartmentId, [payment]);
+    }
+    return new Map(buildingApartments.map(apt => [
+      apt.id, calculateApartmentFinancials(apt, grouped.get(apt.id) || [])
+    ]));
+  }, [apartments, payments, currentBuilding.id]);
+
+  const financialsFor = (apt: Apartment) => financialsByApartment.get(apt.id) ?? calculateApartmentFinancials(apt, []);
+
   // Calculate unified building financial metrics
   const buildingFin = calculateBuildingFinancials(
     currentBuilding.id,
@@ -107,7 +123,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
 
   const paymentStateLabels = { paid: 'خالص السداد', unpaid: 'لم يسدد', partial: 'سداد جزئي', unconfigured: 'لم تحدد المستحقات' };
   const paymentStateCounts = buildingApartments.reduce((counts, apt) => {
-    counts[classifyApartmentPayment(calculateApartmentFinancials(apt, payments))] += 1;
+    counts[classifyApartmentPayment(financialsFor(apt))] += 1;
     return counts;
   }, { paid: 0, unpaid: 0, partial: 0, unconfigured: 0 });
   const paymentFilters = [
@@ -120,7 +136,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
 
   // Filter apartments for display
   const filteredApartments = buildingApartments.filter((apt) => {
-    const fin = calculateApartmentFinancials(apt, payments);
+    const fin = financialsFor(apt);
     const matchesSearch =
       normalizeDigits(apt.unitNumber).includes(normalizeDigits(searchTerm)) ||
       apt.residentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -463,7 +479,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600" aria-live="polite" data-payment-filter-summary>
             <strong>{statusFilter === 'outstanding' ? `${unitsLabel} التي عليها متبقي` : statusFilter === 'all' ? `كل ${unitsLabel}` : paymentStateLabels[statusFilter]} · {filteredApartments.length.toLocaleString('ar-EG')} {unitLabel}</strong>
-            <span>المتبقي: {filteredApartments.reduce((sum, apt) => sum + calculateApartmentFinancials(apt, payments).remaining, 0).toLocaleString('ar-EG')} ج.م</span>
+            <span>المتبقي: {filteredApartments.reduce((sum, apt) => sum + financialsFor(apt).remaining, 0).toLocaleString('ar-EG')} ج.م</span>
             {statusFilter === 'outstanding' && <button type="button" onClick={() => setStatusFilter('all')} className="min-h-11 font-bold text-teal-700">عرض كل الشقق</button>}
           </div>
           {filteredApartments.length === 0 ? (
