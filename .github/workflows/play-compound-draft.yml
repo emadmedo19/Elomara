@@ -1,0 +1,116 @@
+name: Activate Elomara property subscription plans
+run-name: Activate property subscription plans in Egypt
+on:
+  workflow_dispatch:
+    inputs:
+      activate_egypt_plans:
+        description: Make the four configured plans available for purchase in Egypt
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: elomara-play-compound-draft
+  cancel-in-progress: false
+
+jobs:
+  activate-plans:
+    if: github.ref == 'refs/heads/main' && inputs.activate_egypt_plans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'google-auth==2.40.3' 'requests==2.32.5'
+      - name: Verify prices and activate approved plans
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from decimal import Decimal
+          from google.auth.transport.requests import AuthorizedSession
+          from google.oauth2 import service_account
+
+          package = "app.bunyan.residential"
+          root = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{package}"
+
+          try:
+              credentials = service_account.Credentials.from_service_account_info(
+                  json.loads(os.environ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"]),
+                  scopes=["https://www.googleapis.com/auth/androidpublisher"],
+              )
+          except Exception:
+              sys.exit("Google Play credential configuration is missing or invalid.")
+          session = AuthorizedSession(credentials)
+
+          def call(method, target, **options):
+              response = session.request(method, target, timeout=30, **options)
+              print(f"{method} {target.rsplit('/', 1)[-1]}: HTTP {response.status_code}", flush=True)
+              if not response.ok:
+                  try:
+                      error = response.json().get("error", {})
+                      message = str(error.get("message", "")).replace("\n", " ")[:1000]
+                      print(f"Google Play {error.get('status', '')}: {message}")
+                  except ValueError:
+                      pass
+                  sys.exit("Google Play rejected the request.")
+              return response.json()
+
+          def is_expected(plan, plan_id, period, expected_amount):
+              regions = plan.get("regionalConfigs", [])
+              if plan.get("basePlanId") != plan_id:
+                  return False
+              if plan.get("autoRenewingBasePlanType", {}).get("billingPeriodDuration") != period:
+                  return False
+              if plan.get("otherRegionsConfig", {}).get("newSubscriberAvailability", False):
+                  return False
+              if len(regions) != 1:
+                  return False
+              region = regions[0]
+              actual = region.get("price", {})
+              amount = Decimal(actual.get("units", "0")) + Decimal(actual.get("nanos", 0)) / 1000000000
+              return (
+                  region.get("regionCode") == "EG"
+                  and region.get("newSubscriberAvailability") is True
+                  and actual.get("currencyCode") == "EGP"
+                  and amount == expected_amount
+              )
+
+          targets = [
+              ("elomara_compound_monthly", "monthly", "P1M", Decimal("249.99")),
+              ("elomara_compound_annual", "annual", "P1Y", Decimal("1799.00")),
+              ("elomara_village_monthly", "monthly", "P1M", Decimal("349.99")),
+              ("elomara_village_annual", "annual", "P1Y", Decimal("2699.00")),
+          ]
+          pending = []
+          for product, plan_id, period, amount in targets:
+              url = f"{root}/subscriptions/{product}"
+              plans = call("GET", url).get("basePlans", [])
+              if len(plans) != 1 or not is_expected(plans[0], plan_id, period, amount):
+                  sys.exit(f"Unexpected plan configuration for {product}. No activation attempted.")
+              state = plans[0].get("state")
+              if state == "DRAFT":
+                  pending.append((product, plan_id, period, amount))
+              elif state == "ACTIVE":
+                  print(f"Already active and verified: {product}, Egypt, {amount} EGP.")
+              else:
+                  sys.exit(f"Unexpected state for {product}: {state}. No activation attempted.")
+
+          for product, plan_id, period, amount in pending:
+              url = f"{root}/subscriptions/{product}"
+              call("POST", f"{url}/basePlans/{plan_id}:activate", json={})
+              plans = call("GET", url).get("basePlans", [])
+              if (
+                  len(plans) != 1
+                  or plans[0].get("state") != "ACTIVE"
+                  or not is_expected(plans[0], plan_id, period, amount)
+              ):
+                  sys.exit(f"Could not verify activation for {product}.")
+              print(f"Active and verified: {product}, Egypt, {amount} EGP.")
+          PY
