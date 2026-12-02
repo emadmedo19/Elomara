@@ -1,3 +1,4 @@
+import { propertyLabels, recognizedPropertyKind } from '../services/propertyLabels';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -104,7 +105,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
     e.preventDefault();
     if (saving || isScanningReceipt || !title.trim() || amount <= 0) return;
     const data = { buildingId: currentBuilding.id, title: title.trim(), category, amount: Number(amount), date,
-      vendor: vendor.trim(), notes: notes.trim(), receiptUrl, approvedBy: currentBuilding.managerName || 'مدير العمارة' };
+      vendor: vendor.trim(), notes: notes.trim(), receiptUrl, approvedBy: currentBuilding.managerName || `مدير ال${propertyLabels[recognizedPropertyKind(currentBuilding.propertyKind)]}` };
     const signature = JSON.stringify({ ...data, id: editingExpense?.id });
     const availableBalance = Number(currentBuilding.balance) || 0;
     const additionalExpense = Number(amount) - (editingExpense?.amount || 0);
@@ -194,7 +195,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {!!currentBuilding.historicalExpensesTotal&&<div data-historical-expenses className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900"><span>المصروفات السابقة: <strong>{currentBuilding.historicalExpensesTotal.toLocaleString()} ج.م</strong></span><p className="mt-1 text-[10px]">رصيد سابق مستقل عن الفواتير المعروضة؛ يُعدّل من بيانات العمارة.</p></div>}
+          {!!currentBuilding.historicalExpensesTotal&&<div data-historical-expenses className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900"><span>المصروفات السابقة: <strong>{currentBuilding.historicalExpensesTotal.toLocaleString()} ج.م</strong></span><p className="mt-1 text-[10px]">رصيد سابق مستقل عن الفواتير المعروضة؛ يُعدّل من بيانات ال{propertyLabels[recognizedPropertyKind(currentBuilding.propertyKind)]}.</p></div>}
           <div className="text-left bg-rose-50 px-3.5 py-1.5 rounded-xl border border-rose-200 text-xs">
             <span className="text-rose-500 block text-[10px]">إجمالي المصروفات المعروضة</span>
             <span className="font-bold text-rose-700 text-sm">{totalExpenseSum.toLocaleString()} ج.م</span>
@@ -222,7 +223,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
               <div>
                 <h3 className="font-bold text-base">تأكيد حذف المصروف؟</h3>
                 <p className="text-xs text-rose-700 leading-relaxed mt-1">
-                  سيتم حذف بند "{expenseToDelete.title}" بمبلغ {expenseToDelete.amount.toLocaleString()} ج.م، وإعادة هذا المبلغ تلقائياً لرصيد خزينة العمارة.
+                  سيتم حذف بند "{expenseToDelete.title}" بمبلغ {expenseToDelete.amount.toLocaleString()} ج.م، وإعادة هذا المبلغ تلقائياً لرصيد خزينة ال{propertyLabels[recognizedPropertyKind(currentBuilding.propertyKind)]}.
                 </p>
               </div>
             </div>
@@ -513,7 +514,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                 className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition active:scale-95 flex items-center gap-1.5"
               >
                 <Check className="w-4 h-4" />
-                <span>{saving ? 'جارٍ الحفظ...' : deficitConfirmation === `${JSON.stringify({ buildingId: currentBuilding.id, title: title.trim(), category, amount: Number(amount), date, vendor: vendor.trim(), notes: notes.trim(), receiptUrl, approvedBy: currentBuilding.managerName || 'مدير العمارة', id: editingExpense?.id })}:${Number(currentBuilding.balance) || 0}` ? 'تأكيد التسجيل بالعجز' : editingExpense ? 'حفظ تعديلات المصروف' : 'توثيق وخصم من الخزينة'}</span>
+                <span>{saving ? 'جارٍ الحفظ...' : deficitConfirmation === `${JSON.stringify({ buildingId: currentBuilding.id, title: title.trim(), category, amount: Number(amount), date, vendor: vendor.trim(), notes: notes.trim(), receiptUrl, approvedBy: currentBuilding.managerName || `مدير ال${propertyLabels[recognizedPropertyKind(currentBuilding.propertyKind)]}`, id: editingExpense?.id })}:${Number(currentBuilding.balance) || 0}` ? 'تأكيد التسجيل بالعجز' : editingExpense ? 'حفظ تعديلات المصروف' : 'توثيق وخصم من الخزينة'}</span>
               </button>
             </div>
           </form>
