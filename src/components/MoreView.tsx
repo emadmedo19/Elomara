@@ -1,6 +1,7 @@
 import React, { useCallback, useId, useRef } from 'react';
 import type { PropertyKind } from '../types';
-import { playProductId, subscriptionPropertyLabels } from '../services/playPlans';
+import { playProductId } from '../services/playPlans';
+import { propertyLabels } from '../services/propertyLabels';
 import { usePlayBilling } from '../hooks/usePlayBilling';
 import { TourHelpButton } from './AppTour';
 import { Settings, CreditCard, CalendarDays, CalendarRange, ChevronDown } from 'lucide-react';
@@ -165,7 +166,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
   const codesBusy = loadingCodes || codeAction !== null;
   const eligible = promoApplied;
   const isVip = subscription?.status === 'vip';
-  const propertyLabel = subscriptionPropertyLabels[propertyKind];
+  const propertyLabel = propertyLabels[propertyKind];
   const trialPropertyLabel = propertyKind === 'building' || propertyKind === 'village' ? `${propertyLabel} جديدة` : `${propertyLabel} جديد`;
   const plans = subscriptionPlans.map(plan => {
     const id = playProductId(propertyKind, plan.term);

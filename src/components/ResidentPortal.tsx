@@ -12,7 +12,7 @@ import { ServiceDirectory } from './ServiceDirectory';
 import { AppPreferencesView } from './AppPreferencesView';
 import { calculateApartmentFinancials } from '../services/financialAccounting';
 import type { PropertyKind } from '../types';
-import { subscriptionPropertyLabels } from '../services/playPlans';
+import { propertyLabels, recognizedPropertyKind, unitLabels as propertyUnitLabels } from '../services/propertyLabels';
 import { isNeonBackend } from '../lib/neon';
 import { supabase } from '../lib/supabase';
 import { PollsView } from './PollsView';
@@ -47,12 +47,6 @@ async function loadResidentBuilding(buildingId: string) {
   }
   return select(residentBuildingFields);
 }
-
-const residentUnitLabels = {
-  building: { singular: 'شقة', plural: 'الشقق' },
-  compound: { singular: 'وحدة', plural: 'الوحدات' },
-  village: { singular: 'فيلا', plural: 'الفيلات' },
-};
 
 const money = (v: unknown) => Number(v || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
 const dateLabel = (v: string) => { if (!v) return '—'; const d = new Date(v.length === 10 ? `${v}T12:00:00` : v); return Number.isNaN(d.getTime()) ? v : new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: v.length > 10 ? 'short' : undefined }).format(d); };
@@ -273,10 +267,10 @@ export const ResidentPortal: React.FC = () => {
     await load(true);
   };
 
-  const propertyKind = building?.property_kind ?? 'building';
-  const unitLabels = residentUnitLabels[propertyKind] ?? residentUnitLabels.building;
+  const propertyKind = recognizedPropertyKind(building?.property_kind);
+  const unitLabels = propertyUnitLabels[propertyKind];
   const unitName = 'ال' + unitLabels.singular;
-  const propertyName = 'ال' + (subscriptionPropertyLabels[propertyKind] ?? subscriptionPropertyLabels.building);
+  const propertyName = 'ال' + propertyLabels[propertyKind];
   const reportLabel = `تقارير ${propertyName}`;
   const announcementsLabel = `إعلانات ${propertyName}`;
   const propertyInfoLabel = `عن ${propertyName}`;
