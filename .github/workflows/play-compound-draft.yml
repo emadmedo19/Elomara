@@ -1,7 +1,13 @@
-name: Save Elomara subscription pricing drafts
-run-name: Save subscription drafts in Egypt
+name: Activate Elomara property subscription plans
+run-name: Activate property subscription plans in Egypt
 on:
   workflow_dispatch:
+    inputs:
+      activate_egypt_plans:
+        description: Make the four configured plans available for purchase in Egypt
+        required: true
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -10,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  save-draft:
-    if: github.ref == 'refs/heads/main'
+  activate-plans:
+    if: github.ref == 'refs/heads/main' && inputs.activate_egypt_plans
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -19,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'google-auth==2.40.3' 'requests==2.32.5'
-      - name: Save and verify inactive subscription plans
+      - name: Verify prices and activate approved plans
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
@@ -58,7 +64,7 @@ jobs:
 
           def is_expected(plan, plan_id, period, expected_amount):
               regions = plan.get("regionalConfigs", [])
-              if plan.get("basePlanId") != plan_id or plan.get("state") != "DRAFT":
+              if plan.get("basePlanId") != plan_id:
                   return False
               if plan.get("autoRenewingBasePlanType", {}).get("billingPeriodDuration") != period:
                   return False
@@ -86,42 +92,25 @@ jobs:
           for product, plan_id, period, amount in targets:
               url = f"{root}/subscriptions/{product}"
               plans = call("GET", url).get("basePlans", [])
-              if not plans:
+              if len(plans) != 1 or not is_expected(plans[0], plan_id, period, amount):
+                  sys.exit(f"Unexpected plan configuration for {product}. No activation attempted.")
+              state = plans[0].get("state")
+              if state == "DRAFT":
                   pending.append((product, plan_id, period, amount))
-              elif len(plans) == 1 and is_expected(plans[0], plan_id, period, amount):
-                  print(f"Existing draft verified: {product}, Egypt, {amount} EGP, DRAFT.")
+              elif state == "ACTIVE":
+                  print(f"Already active and verified: {product}, Egypt, {amount} EGP.")
               else:
-                  sys.exit(f"{product} already has a different plan. No update attempted.")
-
-          if not pending:
-              sys.exit(0)
-
-          quote = call("POST", f"{root}/pricing:convertRegionPrices", json={
-              "price": {"currencyCode": "EGP", "units": "219", "nanos": 300000000}
-          })
-          version = quote.get("regionVersion", {}).get("version")
-          if not version:
-              sys.exit("Google Play did not return a regions version. No update attempted.")
+                  sys.exit(f"Unexpected state for {product}: {state}. No activation attempted.")
 
           for product, plan_id, period, amount in pending:
               url = f"{root}/subscriptions/{product}"
-              units = int(amount)
-              price = {
-                  "currencyCode": "EGP",
-                  "units": str(units),
-                  "nanos": int((amount - units) * 1000000000),
-              }
-              call("PATCH", url, params={"updateMask": "basePlans", "regionsVersion.version": version}, json={
-                  "packageName": package,
-                  "productId": product,
-                  "basePlans": [{
-                      "basePlanId": plan_id,
-                      "autoRenewingBasePlanType": {"billingPeriodDuration": period},
-                      "regionalConfigs": [{"regionCode": "EG", "newSubscriberAvailability": True, "price": price}],
-                  }],
-              })
-              verified = call("GET", url).get("basePlans", [])
-              if len(verified) != 1 or not is_expected(verified[0], plan_id, period, amount):
-                  sys.exit(f"Google Play returned an unexpected configuration for {product}.")
-              print(f"Saved and verified: {product}, Egypt, {amount} EGP, DRAFT.")
+              call("POST", f"{url}/basePlans/{plan_id}:activate", json={})
+              plans = call("GET", url).get("basePlans", [])
+              if (
+                  len(plans) != 1
+                  or plans[0].get("state") != "ACTIVE"
+                  or not is_expected(plans[0], plan_id, period, amount)
+              ):
+                  sys.exit(f"Could not verify activation for {product}.")
+              print(f"Active and verified: {product}, Egypt, {amount} EGP.")
           PY
