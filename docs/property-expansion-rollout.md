@@ -54,3 +54,10 @@ Status: source implementation on `main`, **not a Play release**. No production d
 - A first SQL smoke script had an ambiguous test variable name and failed; corrected the **test script only** and reran successfully. No app error was inferred from the failed smoke script.
 - Discarded the temporary branch using `complete_database_migration(..., apply_changes:false)`; the tool returned `applied:false` and confirmed branch deletion. Production remained unchanged.
 - This establishes database persistence and basic sums, not Android rendering, Google Play availability, financial ledger receipts, PDF exports, authenticated admin flows, or Neon load performance. Production migration remains **not applied**.
+
+## 365-unit browser and PDF regression coverage — December 2, 2026
+- Extended the isolated collections fixture to allow `?count=365`, generating a mock village with 365 villas and 4,380 mock receipts. Its default `?count=14` remains the legacy building case.
+- Added `tests/browser/test-village-collections.py` to cover mobile-width 365-villa paging (50 cards per page, 8 pages), next/previous, search for villa 365, and 14-flat fallback.
+- Extended `tests/browser/test-statement-print.py` to `[14,80,365]`; the test verifies that every RES### row is present exactly once in PDF output, no printed page is empty, and print cancellation leaves the UI usable. The print fixture marks 365 as a village.
+- Registered both browser tests in `.github/workflows/ci.yml`; the complete CI must still run before considering these cases passed. GitHub's available commit-status connector returned no status entries, which does **not** establish success or failure.
+- This test coverage does not perform a live Android-device benchmark, nor does it use production Neon or publish a build.
