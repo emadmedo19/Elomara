@@ -41,3 +41,9 @@ Status: source implementation on `main`, **not a Play release**. No production d
 - Compared the current Neon stored bodies of `create_manager_building` and `update_manager_building` with migration 036; after excluding new type-handling lines, the function bodies are unchanged. Migration 036 has **not** been applied to production.
 - Collections list now renders 50 units per page when there are more than 50 results, with search/filter resetting page index. Old 14-unit buildings keep a single page.
 - Full CI pass/fail could not be established via the available connector (commit statuses array empty). A zero-length status list is **not** proof of passing tests. CI was updated in the preceding commit to run the synthetic scenario.
+
+## Isolated Neon migration rehearsal — December 2, 2026
+- Ran migration 036's four SQL statements on a disposable Neon migration branch cloned from production, using the migration preparation workflow. All four succeeded.
+- Confirmed the existing four building records on that branch retained `property_kind='building'`, both manager RPC functions contained the new property-kind handling, and the allowed-values constraint was present.
+- Explicitly discarded rather than applying the rehearsal: `applied=false`; temporary branch `br-broad-haze-bepefy79` was deleted by the migration completion operation. No production schema update or customer-data modification occurred.
+- This verifies migration execution and schema compatibility only. An authenticated end-to-end workflow, 365-unit creation and long-term query load have not been verified in a real Android app. Full CI results remain unconfirmed.
