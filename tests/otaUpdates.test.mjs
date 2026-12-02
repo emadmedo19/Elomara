@@ -42,6 +42,7 @@ function setup(options = {}) {
   };
   const context = {
     mock, module: { exports: {} }, console: { info() {}, warn() {} }, AbortSignal,
+    Date: options.clock ? { now: () => options.clock.now } : Date,
     fetch: async () => { calls.push('fetch'); if (options.offline) throw Error('offline'); return { ok: true, json: async () => options.manifest ?? (options.candidate ? makeManifest(neonBase) : manifest) }; },
   };
   vm.runInNewContext((options.candidate ? compiledCandidate : compiled).outputFiles[0].text, context);
@@ -171,4 +172,36 @@ test('cleanup errors do not prevent update checks, and one failed delete does no
 test('offline startup still removes obsolete bundles without downloading or reloading',async()=>{
  const old='4'.repeat(40);const {api,calls,cleanupCalls}=setup({offline:true,bundles:[old]});
  await api.checkForOtaUpdate();assert.deepEqual(cleanupCalls,['list',['delete',old]]);assert.equal(api.getOtaSnapshot().manifest,null);assert.equal(calls.includes('reload'),false);
+});
+
+test('rapid automatic resumes reuse a successful check, but explicit checks bypass the cooldown', async () => {
+  const clock = { now: 1000000 };
+  const { api, calls } = setup({ candidate: true, clock });
+  const count = () => calls.filter(c => c === 'fetch').length;
+  await api.checkForOtaUpdate();
+  for (let i = 0; i < 20; i++) {
+    clock.now += 1000;
+    await api.checkForOtaUpdate({ automatic: true });
+  }
+  assert.equal(count(), 1);
+  await api.checkForOtaUpdate();
+  assert.equal(count(), 2, 'Explicit check must not wait');
+  clock.now += 299999;
+  await api.checkForOtaUpdate({ automatic: true });
+  assert.equal(count(), 2);
+  clock.now += 1;
+  await api.checkForOtaUpdate({ automatic: true });
+  assert.equal(count(), 3, 'Automatic check resumes at five minutes');
+});
+test('offline and invalid automatic checks do not delay successful recovery', async () => {
+  const options = { candidate: true, clock: { now: 1000000 }, offline: true };
+  const { api, calls } = setup(options);
+  await api.checkForOtaUpdate({ automatic: true });
+  options.offline = false;
+  options.manifest = { checksum: 'bad' };
+  await api.checkForOtaUpdate({ automatic: true });
+  options.manifest = makeManifest(neonBase);
+  await api.checkForOtaUpdate({ automatic: true });
+  assert.equal(calls.filter(c => c === 'fetch').length, 3);
+  assert.equal(api.getOtaSnapshot().manifest.bundleId, id);
 });

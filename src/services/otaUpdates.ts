@@ -19,6 +19,8 @@ const dismissed = new Set<string>();
 let initialization: Promise<boolean> | undefined;
 let checking: Promise<void> | undefined;
 let applying = false;
+let lastSuccessfulManifestCheck: number | undefined;
+const RESUME_CHECK_INTERVAL_MS = 300000;
 
 function publish(next: UpdateState) {
   state = next;
@@ -66,10 +68,16 @@ async function markCurrentBundleReady(): Promise<boolean> {
   }
 }
 
-export function checkForOtaUpdate(): Promise<void> {
+export function checkForOtaUpdate(options: { automatic?: boolean } = {}): Promise<void> {
   if (!OTA_BASE || (isNeonCandidate && !OTA_BASE.startsWith('https://'))) return Promise.resolve();
   if (checking) return checking;
   if (applying) return Promise.resolve();
+  // Only automatic resume checks are throttled. Manual checks and retries after
+  // an unsuccessful request remain immediate, including recovery from offline.
+  if (options.automatic && lastSuccessfulManifestCheck !== undefined) {
+    const elapsed = Date.now() - lastSuccessfulManifestCheck;
+    if (elapsed >= 0 && elapsed < RESUME_CHECK_INTERVAL_MS) return Promise.resolve();
+  }
   checking = (async () => {
     initialization ??= markCurrentBundleReady();
     if (!await initialization) return;
@@ -91,6 +99,7 @@ export function checkForOtaUpdate(): Promise<void> {
       const current = await LiveUpdate.getCurrentBundle();
       // A resume/data-refresh check must not replace an in-flight apply state.
       if (applying) return;
+      lastSuccessfulManifestCheck = Date.now();
       if (current.bundleId === bundleId || (!current.bundleId && import.meta.env.VITE_BUILD_ID === bundleId)) {
         publish(idle);
         return;
@@ -139,6 +148,6 @@ export function initializeLiveUpdates() {
   started = true;
   void checkForOtaUpdate();
   void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-    if (isActive) void checkForOtaUpdate();
+    if (isActive) void checkForOtaUpdate({ automatic: true });
   }).catch(error => console.warn('[OTA] Resume listener unavailable:', error));
 }
