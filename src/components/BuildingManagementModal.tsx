@@ -1,3 +1,4 @@
+import { propertyLabels as dynamicPropertyLabels, unitLabels as dynamicUnitLabels } from '../services/propertyLabels';
 import {BuildingSetupWizard} from './BuildingSetupWizard';
 import React, { useEffect, useState } from 'react';
 import { Building, type PropertyKind } from '../types';
@@ -146,7 +147,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
     const submitter=(e.nativeEvent as SubmitEvent).submitter;
     const continueToDistribution=submitter instanceof HTMLElement&&submitter.hasAttribute('data-save-building-for-distribution');
     if (saving || financeLoading || financeError || !name.trim()) return;
-    if(!isNewBuilding&&!financialSnapshot){setSaveError('أعد تحميل أرصدة العمارة قبل الحفظ.');return;}
+    if(!isNewBuilding&&!financialSnapshot){setSaveError(`أعد تحميل أرصدة ال${dynamicPropertyLabels[propertyKind]} قبل الحفظ.`);return;}
     const data = {
       name: name.trim(),
       propertyKind,
@@ -219,7 +220,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
         <button type="button" onClick={()=>setGuidedSetup(true)} className="my-4 min-h-12 w-full rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm font-bold text-teal-800">تسجيل الحسابات خطوة بخطوة</button>
         <form data-tour="building-form" onSubmit={handleSubmit} className="mt-4">
           {financeError&&<p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-800">{financeError}</p>}
-          {!isNewBuilding&&<button type="button" disabled={saving||financeLoading} className="min-h-11 text-xs text-teal-800 underline" onClick={()=>{if(!financialChanged||window.confirm('سيتم إعادة تحميل الأرصدة المحفوظة وإلغاء تعديلات الأرصدة غير المحفوظة. هل تريد المتابعة؟'))setFinanceReload(v=>v+1);}}>إعادة تحميل أرصدة العمارة</button>}
+          {!isNewBuilding&&<button type="button" disabled={saving||financeLoading} className="min-h-11 text-xs text-teal-800 underline" onClick={()=>{if(!financialChanged||window.confirm('سيتم إعادة تحميل الأرصدة المحفوظة وإلغاء تعديلات الأرصدة غير المحفوظة. هل تريد المتابعة؟'))setFinanceReload(v=>v+1);}}>إعادة تحميل أرصدة ال{dynamicPropertyLabels[propertyKind]}</button>}
           {financeLoading&&<p role="status" className="text-xs text-slate-500">جارٍ تحميل الأرصدة...</p>}
           <fieldset disabled={saving||financeLoading||!!financeError} className="space-y-4">
           <div>
@@ -231,7 +232,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
             </select>
           </div>
           <div>
-            <label className={label}>{propertyKind==='building'?'اسم العمارة *':propertyKind==='village'?'اسم القرية *':'اسم المجمع *'}</label>
+            <label className={label}>{propertyKind==='building'?'اسم العمارة *':propertyKind==='village'?'اسم القرية *':'اسم الكومباوند *'}</label>
             <input required data-tour="building-name" value={name} onChange={e => setName(e.target.value)} placeholder={propertyKind==='building'?'اكتب اسم العمارة':'اكتب اسم العقار'} className={field} />
           </div>
           <div>
@@ -253,14 +254,14 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
             <div><label className={label}>الاشتراك الشهري الافتراضي للوحدة</label><input type="number" min="0" value={monthlyTarget} onChange={e => setMonthlyTarget(Number(e.target.value))} onFocus={e => e.currentTarget.select()} className={field} /></div>
 
           </div>
-          {!isNewBuilding&&<label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-slate-700"><input type="checkbox" checked={applyMonthlyFeeToAll} onChange={e=>setApplyMonthlyFeeToAll(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/><span>تطبيق الاشتراك على كل الشقق الحالية عند الحفظ ({monthlyTarget.toLocaleString('ar-EG')} جنيه شهريًا). سيستبدل أي اشتراك مخصص ويعيد حساب المستحقات؛ المدفوعات المسجلة تبقى كما هي.</span></label>}
+          {!isNewBuilding&&<label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-slate-700"><input type="checkbox" checked={applyMonthlyFeeToAll} onChange={e=>setApplyMonthlyFeeToAll(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/><span>تطبيق الاشتراك على كل {dynamicUnitLabels[propertyKind].plural} الحالية عند الحفظ ({monthlyTarget.toLocaleString('ar-EG')} جنيه شهريًا). سيستبدل أي اشتراك مخصص ويعيد حساب المستحقات؛ المدفوعات المسجلة تبقى كما هي.</span></label>}
           <section className="space-y-3 rounded-xl border border-sky-100 bg-sky-50/50 p-3" data-tour="treasury-page">
             <h3 className="text-sm font-bold text-slate-800">الرصيد المبدئي وصندوق الطوارئ</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className={label}>{financialSnapshot?.openingIncludesHistory?'رصيد الخزينة عند بدء استخدام التطبيق (جنيه)':'الرصيد المبدئي (جنيه)'}<input data-tour="treasury-opening" type="number" min="0" max="9999999999.99" step="0.01" value={openingBase} onChange={e=>setOpeningBase(e.target.value)} className={field}/></label>
               <label className={label}>رصيد صندوق الطوارئ (جنيه)<input data-tour="treasury-reserve" type="number" min="0" max="9999999999.99" step="0.01" value={reserveFund} onChange={e=>setReserveFund(Number(e.target.value))} className={field}/></label>
             </div>
-            <p className="text-[11px] leading-6 text-slate-600">{financialSnapshot?.openingIncludesHistory?'هذا الرصيد يشمل الحسابات القديمة؛ تعديل توزيعها لا يضيفها للخزينة مرة ثانية.':'الرصيد المبدئي قبل إضافة التحصيلات السابقة وخصم المصروفات السابقة.'} صندوق الطوارئ مبلغ مخصص منفصل، ولا يُضاف تلقائيًا للخزينة أو لتحصيل الشقق.</p>
+            <p className="text-[11px] leading-6 text-slate-600">{financialSnapshot?.openingIncludesHistory?'هذا الرصيد يشمل الحسابات القديمة؛ تعديل توزيعها لا يضيفها للخزينة مرة ثانية.':'الرصيد المبدئي قبل إضافة التحصيلات السابقة وخصم المصروفات السابقة.'} صندوق الطوارئ مبلغ مخصص منفصل، ولا يُضاف تلقائيًا للخزينة أو لتحصيل {dynamicUnitLabels[propertyKind].plural}.</p>
             {!isNewBuilding&&financialSnapshot?.openingBalance===null&&<fieldset className="space-y-2 rounded-lg border bg-white p-3 text-xs"><legend className="font-bold">هل الرصيد المبدئي موجود ضمن الخزينة الحالية؟</legend><label className="block"><input type="radio" name="opening-included" checked={openingIncluded==='included'} onChange={()=>setOpeningIncluded('included')}/> نعم، تسجيله دون إضافته مرة ثانية</label><label className="block"><input type="radio" name="opening-included" checked={openingIncluded==='add'} onChange={()=>setOpeningIncluded('add')}/> لا، إضافته إلى الخزينة الحالية</label></fieldset>}
           </section>
           <section className="space-y-3 rounded-xl border border-teal-100 bg-teal-50/50 p-3">
@@ -278,7 +279,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
             <p className="text-[11px]">الحساب يشمل الرصيد المبدئي والأرصدة السابقة وحركات السداد والمصروفات المسجلة. تغيير صندوق الطوارئ وحده لا يغيّر إجمالي الخزينة.</p>
           </div>
           {!isNewBuilding && collectionStartMonth!==(financialSnapshot?.startMonth||'') && <button type="button" className="min-h-11 text-xs text-teal-800 underline" onClick={()=>setCollectionStartMonth(financialSnapshot?.startMonth||'')}>استعادة شهر البداية المحفوظ</button>}
-          {!isNewBuilding && <HistoricalMonthlyDistribution buildingId={currentBuilding.id} key={currentBuilding.id} canSaveBuilding reloadKey={distributionReload} defaultMonthlyFee={currentBuilding.monthlyTarget||0} startMonth={financialSnapshot?.startMonth || ''} disabledReason={hasUnsavedBuildingDetails ? 'احفظ بيانات العمارة أولًا لفتح خانات التوزيع.' : undefined} onSaved={async () => { await onRefreshData?.(); setFinanceReload(v=>v+1); }} />}
+          {!isNewBuilding && <HistoricalMonthlyDistribution buildingId={currentBuilding.id} key={currentBuilding.id} canSaveBuilding reloadKey={distributionReload} defaultMonthlyFee={currentBuilding.monthlyTarget||0} startMonth={financialSnapshot?.startMonth || ''} disabledReason={hasUnsavedBuildingDetails ? `احفظ بيانات ال${dynamicPropertyLabels[propertyKind]} أولًا لفتح خانات التوزيع.` : undefined} onSaved={async () => { await onRefreshData?.(); setFinanceReload(v=>v+1); }} />}
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><label className={label}>اسم المسؤول الأول</label><input data-tour="building-manager" value={managerName} onChange={e => setManagerName(e.target.value)} className={field} /></div>
@@ -297,7 +298,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
           <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
             <button type="button" disabled={saving} onClick={onClose} className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold">إلغاء</button>
             <button type="submit" className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1.5">
-              <Save className="w-4 h-4" /><span>{saving ? 'جارٍ الحفظ...' : isNewBuilding ? 'إضافة العمارة' : 'حفظ التعديلات'}</span>
+              <Save className="w-4 h-4" /><span>{saving ? 'جارٍ الحفظ...' : isNewBuilding ? `إضافة ${dynamicPropertyLabels[propertyKind]}` : 'حفظ التعديلات'}</span>
             </button>
           </div>
           </fieldset>
