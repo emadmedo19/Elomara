@@ -4,7 +4,7 @@ import { isNeonBackend } from '../lib/neon';
 export interface PlayProduct { productId: string; basePlanId: string; price: string; offerToken: string }
 export interface PlayPurchase { token: string; pending: boolean }
 interface PlayBillingPlugin {
-  catalog(): Promise<{ products: PlayProduct[] }>;
+  catalog(): Promise<{ products: PlayProduct[]; diagnostics?: string[] }>;
   purchase(options: { productId: string; offerToken: string; accountId: string; profileId: string }): Promise<{ purchases: PlayPurchase[] }>;
   restore(): Promise<{ purchases: PlayPurchase[] }>;
   addListener(event: 'purchasesUpdated', callback: (data: { purchases: PlayPurchase[] }) => void): Promise<PluginListenerHandle>;
