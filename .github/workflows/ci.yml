@@ -24,6 +24,8 @@ jobs:
         run: npm install
       - name: Verify native Neon session and candidate guards
         run: node --test tests/neonClient.test.mjs tests/otaUpdates.test.mjs tests/playUpdates.test.mjs tests/paymentTotals.test.mjs
+      - name: Test 365-villa financial accounting with synthetic data
+        run: npx tsx tests/large-property-financials.test.ts
       - name: TypeScript check
         run: npm run lint
       - name: Production build
