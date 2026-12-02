@@ -61,5 +61,22 @@ with sync_playwright() as p:
         assert page.evaluate('window.mock.voteAttempts')==2
         print('PASS',width,'audio blocked' if blocked else 'audio enabled','ticket/vote: failures show no success or tones; confirmed success shows checkmark; two tones per success; dismissal restores scroll; no duplicate writes; vote choice stays private')
         page.close()
+    for kind, unit, outstanding, property_name in [
+        ('building', 'شقة', 'الشقة', 'العمارة'),
+        ('compound', 'وحدة', 'الوحدة', 'الكومباوند'),
+        ('village', 'فيلا', 'الفيلا', 'القرية'),
+    ]:
+        page = browser.new_page(viewport={'width':390, 'height':844})
+        page.add_init_script("const timer=setTimeout;window.setTimeout=(fn,ms,...args)=>timer(fn,ms===5600?0:ms,...args)")
+        page.goto(f'http://127.0.0.1:{server.server_port}/?scenario=feedback-resident&property={kind}')
+        expect(page.locator('#resident-building-subtitle')).to_contain_text(f'{unit} 1')
+        expect(page.get_by_text(f'المتبقي على {outstanding}', exact=True)).to_be_visible()
+        if kind == 'village':
+            expect(page.locator("main")).not_to_contain_text('الدور')
+        page.get_by_role('button', name='المزيد', exact=True).click()
+        page.get_by_role('button', name=f'عن {property_name}', exact=True).click()
+        expect(page.get_by_role('heading', name=f'معلومات {property_name}', exact=True)).to_be_visible()
+        page.close()
+        print('PASS resident property labels:', kind)
     browser.close()
 server.shutdown()

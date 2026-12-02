@@ -11,12 +11,48 @@ import { MoreView } from './MoreView';
 import { ServiceDirectory } from './ServiceDirectory';
 import { AppPreferencesView } from './AppPreferencesView';
 import { calculateApartmentFinancials } from '../services/financialAccounting';
+import type { PropertyKind } from '../types';
+import { subscriptionPropertyLabels } from '../services/playPlans';
+import { isNeonBackend } from '../lib/neon';
 import { supabase } from '../lib/supabase';
 import { PollsView } from './PollsView';
 import { useAuth } from '../context/AuthContext';
 import { Home, Receipt, Megaphone, LogOut, AlertCircle, Building2, Wrench, CalendarDays, Plus, Clock, CheckCircle2, Wallet, Phone, RefreshCw, MoreHorizontal, BarChart3 } from 'lucide-react';
 
 type ResidentTab = 'home' | 'payments' | 'reports' | 'announcements' | 'maintenance' | 'bookings' | 'building' | 'polls' | 'services' | 'more' | 'app-settings';
+
+type ResidentBuilding = {
+  id: string;
+  name: string;
+  address: string | null;
+  manager_name: string | null;
+  manager_phone: string | null;
+  balance: number | null;
+  monthly_target: number | null;
+  reserve_fund: number | null;
+  total_units: number | null;
+  total_floors: number | null;
+  collection_start_month: string | null;
+  property_kind?: PropertyKind;
+};
+
+const residentBuildingFields = 'id,name,address,manager_name,manager_phone,balance,monthly_target,reserve_fund,total_units,total_floors,collection_start_month';
+
+async function loadResidentBuilding(buildingId: string) {
+  const select = (fields: string) => supabase.from('buildings')
+    .select<string, ResidentBuilding>(fields).eq('id', buildingId).single();
+  if (isNeonBackend) {
+    const result = await select(residentBuildingFields + ',property_kind');
+    if (result.error?.code !== '42703') return result;
+  }
+  return select(residentBuildingFields);
+}
+
+const residentUnitLabels = {
+  building: { singular: 'شقة', plural: 'الشقق' },
+  compound: { singular: 'وحدة', plural: 'الوحدات' },
+  village: { singular: 'فيلا', plural: 'الفيلات' },
+};
 
 const money = (v: unknown) => Number(v || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
 const dateLabel = (v: string) => { if (!v) return '—'; const d = new Date(v.length === 10 ? `${v}T12:00:00` : v); return Number.isNaN(d.getTime()) ? v : new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: v.length > 10 ? 'short' : undefined }).format(d); };
@@ -26,7 +62,7 @@ export const ResidentPortal: React.FC = () => {
   const subscriptionGate = useBuildingReadOnly(userProfile?.buildingId || undefined);
   const success = useSuccessFeedback();
   const [apartment, setApartment] = useState<any>(null);
-  const [building, setBuilding] = useState<any>(null);
+  const [building, setBuilding] = useState<ResidentBuilding | null>(null);
   const [payments, setPayments] = useState<any[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [tickets, setTickets] = useState<any[]>([]);
@@ -110,7 +146,7 @@ export const ResidentPortal: React.FC = () => {
     try {
     const [apt, bld, pay, news, maintenance, facility, report, historical] = await Promise.all([
       supabase.from('apartments').select('id,unit_number,floor,resident_name,resident_phone,is_owner,monthly_fee,payment_status,overdue_months,paid_amount,credit_balance,last_payment_date').eq('id', userProfile.apartmentId).single(),
-      supabase.from('buildings').select('id,name,address,manager_name,manager_phone,balance,monthly_target,reserve_fund,total_units,total_floors,collection_start_month').eq('id', userProfile.buildingId).single(),
+      loadResidentBuilding(userProfile.buildingId),
       supabase.from('payments').select('id,amount,payment_date,month,method,receipt_number,notes,payment_type,is_assessment,exceptional_charge_id,assessment_cancelled,is_opening_entry').eq('apartment_id', userProfile.apartmentId).order('payment_date',{ascending:false}),
       supabase.from('announcements').select('id,title,content,announcement_type,created_at,pinned').eq('building_id', userProfile.buildingId).order('pinned',{ascending:false}).order('created_at',{ascending:false}),
       supabase.from('maintenance_tickets').select('id,category,title,description,urgency,status,created_at,updated_at,manager_note').eq('apartment_id', userProfile.apartmentId).order('created_at',{ascending:false}),
@@ -237,8 +273,16 @@ export const ResidentPortal: React.FC = () => {
     await load(true);
   };
 
-  if (loading) return <div className="min-h-screen bg-[#07131e] text-white flex items-center justify-center">جارٍ تحميل بيانات شقتك بأمان...</div>;
-  if (!userProfile?.apartmentId || !userProfile?.buildingId) return <div dir="rtl" className="min-h-screen bg-[#07131e] text-white flex items-center justify-center p-5"><div className="max-w-md w-full rounded-3xl bg-[#10283a] p-6 text-center"><Home className="w-10 h-10 text-amber-300 mx-auto mb-3"/><h2 className="font-bold text-lg">حسابك معتمد — في انتظار تخصيص الشقة</h2><p className="text-sm text-slate-300 leading-7 mt-2">مدير العقار اعتمد حسابك. بمجرد ربطه بشقتك ستظهر بياناتك هنا.</p><button onClick={() => void signOut()} className="mt-5 rounded-xl bg-slate-700 px-5 py-3">تسجيل الخروج</button></div></div>;
+  const propertyKind = building?.property_kind ?? 'building';
+  const unitLabels = residentUnitLabels[propertyKind] ?? residentUnitLabels.building;
+  const unitName = 'ال' + unitLabels.singular;
+  const propertyName = 'ال' + (subscriptionPropertyLabels[propertyKind] ?? subscriptionPropertyLabels.building);
+  const reportLabel = `تقارير ${propertyName}`;
+  const announcementsLabel = `إعلانات ${propertyName}`;
+  const propertyInfoLabel = `عن ${propertyName}`;
+
+  if (loading) return <div className="min-h-screen bg-[#07131e] text-white flex items-center justify-center">جارٍ تحميل بيانات حسابك بأمان...</div>;
+  if (!userProfile?.apartmentId || !userProfile?.buildingId) return <div dir="rtl" className="min-h-screen bg-[#07131e] text-white flex items-center justify-center p-5"><div className="max-w-md w-full rounded-3xl bg-[#10283a] p-6 text-center"><Home className="w-10 h-10 text-amber-300 mx-auto mb-3"/><h2 className="font-bold text-lg">حسابك معتمد — في انتظار تخصيص السكن</h2><p className="text-sm text-slate-300 leading-7 mt-2">مدير العقار اعتمد حسابك. بمجرد ربطه بسكنك ستظهر بياناتك هنا.</p><button onClick={() => void signOut()} className="mt-5 rounded-xl bg-slate-700 px-5 py-3">تسجيل الخروج</button></div></div>;
 
   const primaryNav: { id: ResidentTab; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: 'الرئيسية', icon: <Home className="w-5 h-5"/> },
@@ -247,10 +291,10 @@ export const ResidentPortal: React.FC = () => {
   ];
   const moreNav: { id: ResidentTab; label: string; icon: React.ReactNode }[] = [
     { id: 'polls', label: 'تصويت الجمعية والقرارات', icon: <BarChart3 className="w-5 h-5"/> },
-    { id: 'reports', label: 'تقارير العمارة', icon: <Wallet className="w-5 h-5"/> },
+    { id: 'reports', label: reportLabel, icon: <Wallet className="w-5 h-5"/> },
     { id: 'bookings', label: 'حجز المرافق', icon: <CalendarDays className="w-5 h-5"/> },
-    { id: 'announcements', label: 'إعلانات العمارة', icon: <Megaphone className="w-5 h-5"/> },
-    { id: 'building', label: 'عن العمارة', icon: <Building2 className="w-5 h-5"/> },
+    { id: 'announcements', label: announcementsLabel, icon: <Megaphone className="w-5 h-5"/> },
+    { id: 'building', label: propertyInfoLabel, icon: <Building2 className="w-5 h-5"/> },
   ];
   const statusLabel = sectionErrors.payments ? 'تعذر تحديث السداد'
     : apartment?.payment_status === 'paid' ? 'مسدد بالكامل'
@@ -265,7 +309,7 @@ export const ResidentPortal: React.FC = () => {
       <div className="max-w-7xl mx-auto px-3 sm:px-5 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <BrandLogo id="resident-brand-lockup" className="h-20 w-[72px] shrink-0 object-contain"/>
-          <div className="min-w-0"><p id="resident-building-subtitle" className="text-[11px] truncate" style={{ color: "#35565a", opacity: 1, fontWeight: 700 }}>{building?.name || 'بوابة السكان'} • شقة {apartment?.unit_number}</p></div>
+          <div className="min-w-0"><p id="resident-building-subtitle" className="text-[11px] truncate" style={{ color: "#35565a", opacity: 1, fontWeight: 700 }}>{building?.name || 'بوابة السكان'} • {unitLabels.singular} {apartment?.unit_number}</p></div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button id="resident-refresh-button" onClick={() => void load(true)} disabled={refreshing} className="p-2 rounded-xl" style={{ backgroundColor: "#e6f4f1", color: "#0f766e", border: "1px solid #9acfc4", opacity: 1, minWidth: 42, minHeight: 42 }} title="تحديث البيانات"><RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} style={{ color: "#0f766e", stroke: "#0f766e" }}/></button>
@@ -286,7 +330,7 @@ export const ResidentPortal: React.FC = () => {
       </div>
     </nav>
     <AppTour key={`${user?.id}:resident`} mode="resident" currentPage={activeTab} onNavigate={page => setActiveTab(page as ResidentTab)} />
-    {subscriptionGate.expired && <div dir="rtl" className="fixed bottom-20 left-3 right-3 z-[65] mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-xs font-bold text-amber-900 shadow-lg">انتهى اشتراك العمارة — عرض البيانات فقط. تواصل مع مدير العمارة.</div>}
+    {subscriptionGate.expired && <div dir="rtl" className="fixed bottom-20 left-3 right-3 z-[65] mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-3 text-center text-xs font-bold text-amber-900 shadow-lg">انتهى اشتراك {propertyName} — عرض البيانات فقط. تواصل مع مدير {propertyName}.</div>}
     {subscriptionGate.notice && <SubscriptionReadOnlyNotice isAdmin={false} onClose={()=>subscriptionGate.setNotice(false)}/>}
     <main onClickCapture={activeTab === "more" || activeTab === "app-settings" ? undefined : subscriptionGate.blockActions} onSubmitCapture={subscriptionGate.blockSubmit} data-tour="resident-page" data-tour-page={activeTab} key={activeTab} className="bunyan-page-enter max-w-6xl mx-auto p-3 sm:p-5 pb-28 space-y-4">
       {error && <div className="rounded-xl bg-rose-50 text-rose-800 border border-rose-100 p-3 text-sm flex gap-2"><AlertCircle className="w-5 h-5 shrink-0"/>{error}</div>}
@@ -296,10 +340,10 @@ export const ResidentPortal: React.FC = () => {
       {activeTab === 'more' && <MoreView onBack={() => window.history.back()} onOpenAppSettings={() => navigateSettings('app-settings')} onSignOut={() => void signOut()} items={[
         { id: 'services', label: 'دليل الخدمات وأرقام الفنيين', icon: Wrench, tone: 'teal', onClick: () => navigateSettings('services') },
         { id: 'polls', label: 'تصويت الجمعية والقرارات', icon: BarChart3, tone: 'violet', onClick: () => navigateSettings('polls') },
-        { id: 'reports', label: 'تقارير العمارة', icon: Wallet, tone: 'teal', onClick: () => navigateSettings('reports') },
+        { id: 'reports', label: reportLabel, icon: Wallet, tone: 'teal', onClick: () => navigateSettings('reports') },
         { id: 'bookings', label: 'حجز المرافق', icon: CalendarDays, tone: 'gold', onClick: () => navigateSettings('bookings') },
-        { id: 'announcements', label: 'إعلانات العمارة', icon: Megaphone, count: unreadAnnouncementCount, onClick: () => navigateSettings('announcements') },
-        { id: 'building', label: 'عن العمارة', icon: Building2, tone: 'teal', onClick: () => navigateSettings('building') },
+        { id: 'announcements', label: announcementsLabel, icon: Megaphone, count: unreadAnnouncementCount, onClick: () => navigateSettings('announcements') },
+        { id: 'building', label: propertyInfoLabel, icon: Building2, tone: 'teal', onClick: () => navigateSettings('building') },
       ]}/>}
       {activeTab === 'services' && <ServiceDirectory buildingId={userProfile?.buildingId || ''} canManage={false}/>}
       {activeTab === 'app-settings' && <AppPreferencesView onBack={() => window.history.back()} onSignOut={() => void signOut()}/>}
@@ -307,13 +351,13 @@ export const ResidentPortal: React.FC = () => {
         <section data-tour="resident-summary" className="rounded-2xl bg-gradient-to-l from-[#0f2537] to-[#1c4467] text-white p-5 shadow">
           <div className="flex items-center justify-between gap-2"><div className="text-sm text-teal-200">أهلاً بك في بوابة السكان</div><span className="text-[11px] rounded-full bg-emerald-400/15 text-emerald-200 px-3 py-1">حساب معتمد</span></div>
           <h2 className="text-2xl font-black mt-2">{userProfile?.displayName || apartment?.resident_name || user?.email}</h2>
-          <p className="mt-1 text-slate-200">شقة {apartment?.unit_number} • الدور {apartment?.floor} • {building?.name}{userProfile?.residentLabel ? ` • ${userProfile.residentLabel}` : ''}</p>
+          <p className="mt-1 text-slate-200">{unitLabels.singular} {apartment?.unit_number}{propertyKind !== 'village' && ` • الدور ${apartment?.floor ?? '—'}`} • {building?.name}{userProfile?.residentLabel ? ` • ${userProfile.residentLabel}` : ''}</p>
           <div data-tour="resident-financials" className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-5">
             <div className="rounded-xl bg-white/10 p-3"><div className="text-xs text-slate-300">الاشتراك الشهري</div><b>{money(apartment?.monthly_fee)} جنيه</b></div>
             <div className="rounded-xl bg-white/10 p-3"><div className="text-xs text-slate-300">حالة السداد</div><b>{statusLabel}</b></div>
             <div className="rounded-xl bg-white/10 p-3"><div className="text-xs text-slate-300">إجمالي المستحق</div><b>{sectionErrors.payments ? '—' : money(apartment?.total_due)} جنيه</b></div>
             <div className="rounded-xl bg-white/10 p-3"><div className="text-xs text-slate-300">إجمالي المدفوع</div><b>{sectionErrors.payments ? '—' : money(apartment?.paid_amount)} جنيه</b></div>
-            <div className="rounded-xl bg-white/10 p-3 col-span-2 sm:col-span-1"><div className="text-xs text-slate-300">المتبقي على الشقة</div><b>{sectionErrors.payments ? '—' : money(apartment?.remaining)} جنيه</b></div>
+            <div className="rounded-xl bg-white/10 p-3 col-span-2 sm:col-span-1"><div className="text-xs text-slate-300">المتبقي على {unitName}</div><b>{sectionErrors.payments ? '—' : money(apartment?.remaining)} جنيه</b></div>
             {Number(apartment?.credit_balance || 0) > 0 && <div className="rounded-xl bg-white/10 p-3 col-span-2 sm:col-span-1"><div className="text-xs text-slate-300">رصيد دائن (مدفوع مقدمًا)</div><b>{sectionErrors.payments ? '—' : money(apartment?.credit_balance)} جنيه</b></div>}
           </div>
         </section>
@@ -327,7 +371,7 @@ export const ResidentPortal: React.FC = () => {
         </section>
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="bg-white rounded-2xl border p-4 shadow-sm"><h3 className="font-bold mb-3">آخر الإعلانات</h3>{announcements.slice(0,3).length ? announcements.slice(0,3).map(n=><div key={n.id} className="border-t py-2"><b className="text-sm">{n.title}</b><p className="text-xs text-slate-500 mt-1 line-clamp-2">{n.content}</p></div>) : <p className="text-sm text-slate-500">لا توجد إعلانات حاليًا.</p>}<button onClick={()=>navigateSettings('announcements')} className="text-teal-700 text-xs font-bold mt-2">عرض كل الإعلانات</button></div>
-          <div className="bg-white rounded-2xl border p-4 shadow-sm"><h3 className="font-bold mb-3">التواصل مع الإدارة</h3><p className="text-sm text-slate-600">{building?.manager_name || 'إدارة العمارة'}</p><GuardContact buildingId={userProfile.buildingId} />{building?.manager_phone ? <a className="inline-flex items-center gap-2 mt-3 rounded-xl bg-teal-50 text-teal-800 px-3 py-2 text-sm font-bold" href={`tel:${building.manager_phone}`}><Phone className="w-4 h-4"/> {building.manager_phone}</a> : <p className="text-xs text-slate-500 mt-2">يمكنك إرسال بلاغ صيانة من قسم الصيانة والبلاغات.</p>}</div>
+          <div className="bg-white rounded-2xl border p-4 shadow-sm"><h3 className="font-bold mb-3">التواصل مع الإدارة</h3><p className="text-sm text-slate-600">{building?.manager_name || `إدارة ${propertyName}`}</p><GuardContact buildingId={userProfile.buildingId} />{building?.manager_phone ? <a className="inline-flex items-center gap-2 mt-3 rounded-xl bg-teal-50 text-teal-800 px-3 py-2 text-sm font-bold" href={`tel:${building.manager_phone}`}><Phone className="w-4 h-4"/> {building.manager_phone}</a> : <p className="text-xs text-slate-500 mt-2">يمكنك إرسال بلاغ صيانة من قسم الصيانة والبلاغات.</p>}</div>
         </section>
       </>}
 
@@ -343,13 +387,13 @@ export const ResidentPortal: React.FC = () => {
           <div className="rounded-xl bg-slate-50 border p-3 col-span-2 sm:col-span-3"><div className="text-xs text-slate-500">المتبقي شامل التحصيل الاستثنائي</div><b>{sectionErrors.payments ? '—' : money(apartment?.remaining)} جنيه</b></div>
         </div>
         <MemberPaymentMethods buildingId={userProfile.buildingId} revision={paymentMethodsRevision}/>
-        {payments.length ? payments.map(p=><div key={p.id} className="flex justify-between gap-3 border-t py-3 text-sm"><div><b>{p.month || dateLabel(p.payment_date)}</b><p className="text-xs text-slate-500">{p.method || 'نقدي'} {p.receipt_number ? '• إيصال '+p.receipt_number : ''}</p>{p.notes && <p className="text-xs text-slate-500 mt-1">{p.notes}</p>}</div><div className="text-left"><b className="whitespace-nowrap">{money(p.amount)} جنيه</b><p className="text-[11px] text-slate-400">{dateLabel(p.payment_date)}</p>{!p.isHistorical&&!p.is_opening_entry&&<button type="button" onClick={()=>requestPaymentReceipt(p.id)} className="mt-2 min-h-11 rounded-xl bg-teal-50 px-3 text-xs font-bold text-teal-800">عرض إيصال السداد</button>}</div></div>) : <p className="text-sm text-slate-500">{sectionErrors.payments ? 'لم يتم تأكيد تحميل المدفوعات. أعد المحاولة.' : 'لا توجد مدفوعات مسجلة لهذه الشقة حتى الآن.'}</p>}
+        {payments.length ? payments.map(p=><div key={p.id} className="flex justify-between gap-3 border-t py-3 text-sm"><div><b>{p.month || dateLabel(p.payment_date)}</b><p className="text-xs text-slate-500">{p.method || 'نقدي'} {p.receipt_number ? '• إيصال '+p.receipt_number : ''}</p>{p.notes && <p className="text-xs text-slate-500 mt-1">{p.notes}</p>}</div><div className="text-left"><b className="whitespace-nowrap">{money(p.amount)} جنيه</b><p className="text-[11px] text-slate-400">{dateLabel(p.payment_date)}</p>{!p.isHistorical&&!p.is_opening_entry&&<button type="button" onClick={()=>requestPaymentReceipt(p.id)} className="mt-2 min-h-11 rounded-xl bg-teal-50 px-3 text-xs font-bold text-teal-800">عرض إيصال السداد</button>}</div></div>) : <p className="text-sm text-slate-500">{sectionErrors.payments ? 'لم يتم تأكيد تحميل المدفوعات. أعد المحاولة.' : `لا توجد مدفوعات مسجلة لهذه ${unitName} حتى الآن.`}</p>}
       </section>}
 
       {activeTab === 'reports' && <section data-tour="resident-reports" className="space-y-4">
         <div className="bg-white rounded-2xl border p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center gap-2 mb-1"><Wallet className="w-5 h-5 text-teal-600"/><h3 className="font-bold">الملخص المالي للعمارة</h3></div>
-          <p className="text-xs text-slate-500 mb-4">كشف تحصيل الشقق: رقم الشقة والمبلغ المسدد والمتبقي وحالة السداد، بدون أسماء السكان أو بياناتهم الشخصية.</p>
+          <div className="flex items-center gap-2 mb-1"><Wallet className="w-5 h-5 text-teal-600"/><h3 className="font-bold">{`الملخص المالي ل${propertyName.slice(1)}`}</h3></div>
+          <p className="text-xs text-slate-500 mb-4">كشف تحصيل {unitLabels.plural}: رقم {unitName} والمبلغ المسدد والمتبقي وحالة السداد، بدون أسماء السكان أو بياناتهم الشخصية.</p>
           {financialReport ? <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3"><div className="text-xs text-emerald-800">إجمالي التحصيلات</div><b className="text-lg text-emerald-900">{money(financialReport.total_collected)} ج.م</b></div>
             <div className="rounded-xl bg-rose-50 border border-rose-100 p-3"><div className="text-xs text-rose-800">إجمالي المصروفات</div><b className="text-lg text-rose-900">{money(financialReport.total_expenses)} ج.م</b></div>
@@ -359,10 +403,10 @@ export const ResidentPortal: React.FC = () => {
         </div>
         {financialReport && (financialReport.historical_monthly_collections>0 || financialReport.historical_exceptional_collections>0 || financialReport.historical_expenses>0) && <p className="rounded-xl border bg-slate-50 p-3 text-xs leading-7 text-slate-600">الإجماليات تشمل الأرصدة السابقة: شهري {money(financialReport.historical_monthly_collections)} ج.م، استثنائي {money(financialReport.historical_exceptional_collections)} ج.م، مصروفات {money(financialReport.historical_expenses)} ج.م. حركة الشهور تعرض الإيصالات والمصروفات المسجلة فقط.</p>}
         {financialReport?.apartments?.length > 0 && <div className="bg-white rounded-2xl border p-4 sm:p-5 shadow-sm">
-          <h3 className="font-bold mb-3">موقف السداد لكل شقة</h3>
+          <h3 className="font-bold mb-3">موقف السداد لكل {unitLabels.singular}</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-right min-w-[420px]">
-              <thead><tr className="border-b text-slate-500 text-xs"><th className="py-3 px-2">الشقة</th><th className="py-3 px-2">دفعت كام</th><th className="py-3 px-2">باقي كام</th><th className="py-3 px-2">الحالة</th></tr></thead>
+              <thead><tr className="border-b text-slate-500 text-xs"><th className="py-3 px-2">{unitName}</th><th className="py-3 px-2">دفعت كام</th><th className="py-3 px-2">باقي كام</th><th className="py-3 px-2">الحالة</th></tr></thead>
               <tbody>{financialReport.apartments.map((apt:any)=><tr key={apt.unit_number} className="border-b last:border-0">
                 <td className="py-3 px-2 font-bold">{apt.unit_number}</td>
                 <td className="py-3 px-2 text-emerald-700 font-semibold">{money(apt.total_paid)} ج.م</td>
@@ -410,22 +454,22 @@ export const ResidentPortal: React.FC = () => {
       </section>}
 
       {activeTab === 'announcements' && <section data-tour="resident-announcements" className="bg-white rounded-2xl border p-4 sm:p-5 shadow-sm">
-        <div className="flex items-center gap-2 mb-3"><Megaphone className="w-5 h-5 text-teal-600"/><h3 className="font-bold">إعلانات العمارة وقرارات الإدارة</h3></div>
+        <div className="flex items-center gap-2 mb-3"><Megaphone className="w-5 h-5 text-teal-600"/><h3 className="font-bold">{announcementsLabel} وقرارات الإدارة</h3></div>
         {announcements.length ? announcements.map(n=><article key={n.id} className="border-t py-4"><div className="flex items-center gap-2"><b>{n.title}</b>{n.pinned && <span className="text-[10px] bg-amber-50 text-amber-700 rounded-full px-2 py-1">مهم</span>}</div><p className="text-sm text-slate-600 mt-2 whitespace-pre-wrap">{n.content}</p>{n.image_url && <a href={n.image_url} target="_blank" rel="noreferrer" className="block mt-3" aria-label={`عرض صورة الإعلان: ${n.title}`}><img src={n.image_url} alt={`صورة الإعلان: ${n.title}`} loading="lazy" className="w-full max-w-lg mx-auto h-auto rounded-2xl border border-slate-200 shadow-sm object-contain" /></a>}<p className="text-[11px] text-slate-400 mt-2">{dateLabel(n.created_at)}</p></article>) : <p className="text-sm text-slate-500">لا توجد إعلانات حاليًا.</p>}
       </section>}
 
       {activeTab === 'polls' && <PollsView buildingId={userProfile.buildingId} canManage={false} />}
 
       {activeTab === 'building' && <section data-tour="resident-building" className="bg-white rounded-2xl border p-4 sm:p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2"><Building2 className="w-5 h-5 text-teal-600"/><h3 className="font-bold">معلومات العمارة</h3></div>
+        <div className="flex items-center gap-2"><Building2 className="w-5 h-5 text-teal-600"/><h3 className="font-bold">معلومات {propertyName}</h3></div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl bg-slate-50 border p-3"><p className="text-xs text-slate-500">عدد الشقق</p><b>{building?.total_units ?? '—'}</b></div>
-          <div className="rounded-xl bg-slate-50 border p-3"><p className="text-xs text-slate-500">عدد الأدوار</p><b>{building?.total_floors ?? '—'}</b></div>
+          <div className="rounded-xl bg-slate-50 border p-3"><p className="text-xs text-slate-500">عدد {unitLabels.plural}</p><b>{building?.total_units ?? '—'}</b></div>
+          {propertyKind !== 'village' && <div className="rounded-xl bg-slate-50 border p-3"><p className="text-xs text-slate-500">عدد الأدوار</p><b>{building?.total_floors ?? '—'}</b></div>}
           <div className="rounded-xl bg-slate-50 border p-3"><p className="text-xs text-slate-500">صندوق الاحتياطي</p><b>{money(building?.reserve_fund)} جنيه</b></div>
         </div>
         <div><p className="text-xs text-slate-500">العنوان</p><p className="font-semibold mt-1">{building?.address || 'غير مسجل'}</p></div>
-        <div data-tour="resident-contacts" className="rounded-xl bg-teal-50 border border-teal-100 p-4"><p className="text-sm font-bold text-teal-900">التواصل مع الإدارة</p><p className="text-sm text-teal-800 mt-1">{building?.manager_name || 'إدارة العمارة'}</p><GuardContact buildingId={userProfile.buildingId} />{building?.manager_phone ? <a href={`tel:${building.manager_phone}`} className="inline-flex items-center gap-2 mt-2 text-sm font-bold text-teal-800"><Phone className="w-4 h-4"/>{building.manager_phone}</a> : <p className="text-xs text-teal-700 mt-1">رقم التواصل غير متاح حاليًا.</p>}</div>
-        <p className="text-[11px] text-slate-500">المعلومات المعروضة هنا تعريفية فقط. التقارير المالية التفصيلية وبيانات الشقق الأخرى متاحة للإدارة وحدها.</p>
+        <div data-tour="resident-contacts" className="rounded-xl bg-teal-50 border border-teal-100 p-4"><p className="text-sm font-bold text-teal-900">التواصل مع الإدارة</p><p className="text-sm text-teal-800 mt-1">{building?.manager_name || `إدارة ${propertyName}`}</p><GuardContact buildingId={userProfile.buildingId} />{building?.manager_phone ? <a href={`tel:${building.manager_phone}`} className="inline-flex items-center gap-2 mt-2 text-sm font-bold text-teal-800"><Phone className="w-4 h-4"/>{building.manager_phone}</a> : <p className="text-xs text-teal-700 mt-1">رقم التواصل غير متاح حاليًا.</p>}</div>
+        <p className="text-[11px] text-slate-500">المعلومات المعروضة هنا تعريفية فقط. التقارير المالية التفصيلية وبيانات {unitLabels.plural} الأخرى متاحة للإدارة وحدها.</p>
       </section>}
     </main>
   </div>;
