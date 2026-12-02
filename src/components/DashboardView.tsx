@@ -34,6 +34,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenAddExpense, onOpenPdf, onOpenAddPayment, onOpenOutstanding, canManageAnnouncements = false, onDeleteAnnouncement,
 }) => {
   const fin = calculateBuildingFinancials(building.id, apartments, payments);
+  const unitLabel = building.propertyKind === 'village' ? 'فيلا' : building.propertyKind === 'compound' ? 'وحدة' : 'شقة';
+  const unitsLabel = building.propertyKind === 'village' ? 'الفيلات' : building.propertyKind === 'compound' ? 'الوحدات' : 'الشقق';
   const recordedExpensesTotal = expenses.reduce((sum, item) => sum + item.amount, 0);
   const historicalExpenses = Number(building.historicalExpensesTotal || 0);
   const expensesTotal = recordedExpensesTotal + historicalExpenses;
@@ -52,7 +54,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="elomara-light-dashboard space-y-5 pb-5" dir="rtl">
-      <section data-tour="dashboard-welcome" className="light-welcome" aria-label="ملخص العمارة">
+      <section data-tour="dashboard-welcome" className="light-welcome" aria-label="ملخص العقار">
         <div className="light-welcome-heading">
           <div><h1>مرحبًا بك</h1><p>في إدارة {building.name || 'العمارة'}</p></div>
           <span className="light-month"><CalendarDays size={15} aria-hidden="true" />{monthName}</span>
@@ -72,12 +74,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <article data-tour="dashboard-collected" className="light-stat light-stat-collected">
           <div><span>إجمالي المحصل</span><span className="light-stat-icon settings-icon-teal"><ArrowDownRight size={21} /></span></div>
           <strong>{money(fin.totalCollected)} <small>ج.م</small></strong>
-          <p>إجمالي السداد المرتبط بالشقق</p>
+          <p>إجمالي السداد المرتبط بـ{unitsLabel}</p>
         </article>
-        <button type="button" className="light-stat light-stat-due light-stat-button" aria-label="عرض الشقق التي عليها مستحقات" onClick={() => onOpenOutstanding ? onOpenOutstanding() : onNavigate('collections')}>
+        <button type="button" className="light-stat light-stat-due light-stat-button" aria-label={`عرض ${unitsLabel} التي عليها مستحقات`} onClick={() => onOpenOutstanding ? onOpenOutstanding() : onNavigate('collections')}>
           <div><span>المتبقي للتحصيل</span><span className="light-stat-icon settings-icon-gold"><Wallet size={21} /></span></div>
           <strong>{money(fin.totalRemaining)} <small>ج.م</small></strong>
-          <p>{apartments.filter(apt => calculateApartmentFinancials(apt, payments).remaining > 0).length} وحدة عليها مستحقات · عرض الشقق</p>
+          <p>{apartments.filter(apt => calculateApartmentFinancials(apt, payments).remaining > 0).length} وحدة عليها مستحقات · عرض {unitsLabel}</p>
         </button>
         <article className="light-stat light-stat-expenses">
           <div><span>المصروفات المسجلة</span><span className="light-stat-icon settings-icon-rose"><Receipt size={21} /></span></div>
@@ -115,7 +117,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-[10px] text-slate-500"><span>طلبات الصيانة المفتوحة: <strong className="text-slate-800">{pendingTickets}</strong></span><button onClick={() => onNavigate('collections')} className="font-bold text-teal-700">متابعة التحصيل</button></div>
         </section>
       </div>
-      <div className="rounded-2xl border border-teal-100 bg-teal-50/70 px-4 py-3 text-[11px] text-teal-900"><span className="font-extrabold">ملخص الإدارة:</span> تم تسجيل {apartments.length} شقة، ومتابعة {payments.length} حركة سداد، مع {pendingTickets} طلب صيانة قيد المتابعة.</div>
+      <div className="rounded-2xl border border-teal-100 bg-teal-50/70 px-4 py-3 text-[11px] text-teal-900"><span className="font-extrabold">ملخص الإدارة:</span> تم تسجيل {apartments.length} {unitLabel}، ومتابعة {payments.length} حركة سداد، مع {pendingTickets} طلب صيانة قيد المتابعة.</div>
     </div>
   );
 };
