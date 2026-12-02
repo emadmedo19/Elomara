@@ -62,7 +62,7 @@ jobs:
         env:
           SIGNING_WORKDIR: ${{ runner.temp }}/elomara-play-signing
         run: |
-          PYTHONDONTWRITEBYTECODE=1 python tests/test_android_signing.py
+          env -u NEON_SIGNING_BUNDLE_FILE PYTHONDONTWRITEBYTECODE=1 python tests/test_android_signing.py
           python .github/scripts/prepare_android_signing.py
       - name: Build signed AAB
         working-directory: android
