@@ -31,8 +31,10 @@ jobs:
           print("GitHub secret exists.")
           try:
               info = json.loads(raw)
-              if info.get("client_email") != "elomara-publisher@elomara-publishing.iam.gserviceaccount.com":
-                  sys.exit("Unexpected service account; check the saved JSON.")
+              email = info.get("client_email", "")
+              if info.get("type") != "service_account" or not email.endswith(".iam.gserviceaccount.com"):
+                  sys.exit("Expected a Google service account JSON key.")
+              print("Service account:", email)
               credentials = service_account.Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/androidpublisher"])
           except Exception:
               sys.exit("Invalid service account JSON. Secret contents omitted.")
@@ -49,6 +51,11 @@ jobs:
               sys.exit("Network request failed.")
           print("Google Play HTTP status:", response.status_code)
           if response.status_code != 200:
+              try:
+                  error = response.json().get("error", {})
+                  print("Google API error:", error.get("status"), str(error.get("message", ""))[:500])
+              except ValueError:
+                  pass
               sys.exit("App access not verified. Check Play Console permissions and activation.")
           releases = response.json().get("releases", [])
           for release in releases:
