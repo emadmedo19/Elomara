@@ -35,3 +35,9 @@ Status: source implementation on `main`, **not a Play release**. No production d
 - Independent Node.js in-memory grouping smoke check (not the application test suite): 75 units / 900 synthetic receipts 0.546 ms; 365 units / 4,380 receipts 3.056 ms; 1,000 units / 12,000 receipts 6.981 ms. Amount totals matched all expected values. These are single-machine grouping timings, **not** real app, Android, or Neon performance measurements.
 - Verified code presence and cross-file integration through GitHub source inspection. The repository could not be cloned into the temporary test runtime because github.com DNS was unavailable. Consequently the full TypeScript check, browser/UI checks, and actual repository test file have **not** been executed in this session.
 - No database migration was executed and no live customer records were used. The migration remains pending before any Play release.
+
+## Follow-up compatibility review
+- Confirmed by **read-only** Neon table inspection that production `public.buildings` has no `property_kind` column yet. Do not release property-aware app code without completing the reviewed migration.
+- Compared the current Neon stored bodies of `create_manager_building` and `update_manager_building` with migration 036; after excluding new type-handling lines, the function bodies are unchanged. Migration 036 has **not** been applied to production.
+- Collections list now renders 50 units per page when there are more than 50 results, with search/filter resetting page index. Old 14-unit buildings keep a single page.
+- Full CI pass/fail could not be established via the available connector (commit statuses array empty). A zero-length status list is **not** proof of passing tests. CI was updated in the preceding commit to run the synthetic scenario.
