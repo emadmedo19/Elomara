@@ -1,6 +1,6 @@
 import React from 'react';
 import { Building, Apartment, Expense, Announcement, MaintenanceTicket, Payment } from '../types';
-import { calculateBuildingFinancials, calculateApartmentFinancials } from '../services/financialAccounting';
+import { calculateBuildingFinancials } from '../services/financialAccounting';
 import {
   PlusCircle, Receipt, FileText, Sparkles, ArrowDownRight, Wrench,
   Megaphone, TrendingUp, Wallet, ChevronLeft, CalendarDays, BarChart3
@@ -79,7 +79,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <button type="button" className="light-stat light-stat-due light-stat-button" aria-label={`عرض ${unitsLabel} التي عليها مستحقات`} onClick={() => onOpenOutstanding ? onOpenOutstanding() : onNavigate('collections')}>
           <div><span>المتبقي للتحصيل</span><span className="light-stat-icon settings-icon-gold"><Wallet size={21} /></span></div>
           <strong>{money(fin.totalRemaining)} <small>ج.م</small></strong>
-          <p>{apartments.filter(apt => calculateApartmentFinancials(apt, payments).remaining > 0).length} وحدة عليها مستحقات · عرض {unitsLabel}</p>
+          <p>{fin.outstandingCount} وحدة عليها مستحقات · عرض {unitsLabel}</p>
         </button>
         <article className="light-stat light-stat-expenses">
           <div><span>المصروفات المسجلة</span><span className="light-stat-icon settings-icon-rose"><Receipt size={21} /></span></div>
