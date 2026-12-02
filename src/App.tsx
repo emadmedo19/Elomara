@@ -184,7 +184,7 @@ function AppContent() {
           if (refreshError) throw refreshError;
           if (refreshed.session?.user.id !== user.id) throw new Error('Account changed during restore');
         }
-        const { data, error } = await supabase.from('buildings').select('id,name,address,total_units,total_floors,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone').order('created_at').abortSignal(requestController.signal);
+        const { data, error } = await supabase.from('buildings').select('id,name,address,total_units,total_floors,property_kind,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone').order('created_at').abortSignal(requestController.signal);
         if (cancelled || timedOut) return;
         if (error) throw error;
         if (!Array.isArray(data)) throw new Error('Incomplete building response');
@@ -194,7 +194,7 @@ function AppContent() {
           throw new Error('Expected building is not available yet');
         }
         {
-          const rows: Building[] = (data || []).map((r: any) => ({ id:r.id,name:r.name,address:r.address || '',totalUnits:Number(r.total_units || 0),totalFloors:r.total_floors ?? undefined,balance:Number(r.balance || 0),collectionStartMonth:r.collection_start_month?.slice(0,7),historicalExpensesTotal:Number(r.historical_expenses_total || 0),historicalExceptionalCollectionsTotal:Number(r.historical_exceptional_collections_total || 0),monthlyTarget:Number(r.monthly_target || 0),reserveFund:Number(r.reserve_fund || 0),managerName:r.manager_name || '',managerPhone:r.manager_phone || '',manager2Name:r.manager2_name || '',manager2Phone:r.manager2_phone || '',manager3Name:r.manager3_name || '',manager3Phone:r.manager3_phone || '' }));
+          const rows: Building[] = (data || []).map((r: any) => ({ id:r.id,name:r.name,address:r.address || '',totalUnits:Number(r.total_units || 0),totalFloors:r.total_floors ?? undefined,propertyKind:r.property_kind||'building',balance:Number(r.balance || 0),collectionStartMonth:r.collection_start_month?.slice(0,7),historicalExpensesTotal:Number(r.historical_expenses_total || 0),historicalExceptionalCollectionsTotal:Number(r.historical_exceptional_collections_total || 0),monthlyTarget:Number(r.monthly_target || 0),reserveFund:Number(r.reserve_fund || 0),managerName:r.manager_name || '',managerPhone:r.manager_phone || '',manager2Name:r.manager2_name || '',manager2Phone:r.manager2_phone || '',manager3Name:r.manager3_name || '',manager3Phone:r.manager3_phone || '' }));
           setBuildings(rows); setCurrentBuildingIdState(rows[0]?.id || '');
           if (rows.length) {
             await loadSharedWorkflows(rows.map(b => b.id));
@@ -435,7 +435,7 @@ function AppContent() {
       // Refresh the entities currently connected to Supabase.
       const { data: buildingRows, error: buildingError } = await supabase
         .from('buildings')
-        .select('id,name,address,total_units,total_floors,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone')
+        .select('id,name,address,total_units,total_floors,property_kind,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone')
         .order('created_at');
       if (managerScopeRef.current !== refreshScope) return;
       if (buildingError) throw buildingError;
@@ -447,7 +447,7 @@ function AppContent() {
 
       const refreshedBuildings: Building[] = (buildingRows || []).map((r: any) => ({
         id:r.id, name:r.name, address:r.address || '', totalUnits:Number(r.total_units || 0),
-        totalFloors:r.total_floors ?? undefined, balance:Number(r.balance || 0),
+        totalFloors:r.total_floors ?? undefined,propertyKind:r.property_kind||'building', balance:Number(r.balance || 0),
         collectionStartMonth:r.collection_start_month?.slice(0,7), historicalExpensesTotal:Number(r.historical_expenses_total||0), historicalExceptionalCollectionsTotal:Number(r.historical_exceptional_collections_total||0),
         monthlyTarget:Number(r.monthly_target || 0), reserveFund:Number(r.reserve_fund || 0),
         managerName:r.manager_name || '', managerPhone:r.manager_phone || '', manager2Name:r.manager2_name || '', manager2Phone:r.manager2_phone || '', manager3Name:r.manager3_name || '', manager3Phone:r.manager3_phone || '',
@@ -596,7 +596,7 @@ function AppContent() {
       if (error || !data?.id) throw new Error('فشل حفظ العمارة: ' + (error?.message || 'لم يتم تأكيد الحفظ'));
       if (activeUserId.current !== actorId) throw new Error('تم تغيير الحساب أثناء الحفظ.');
       const newBld: Building = {
-        id: data.id, name: data.name, address: data.address || '', totalUnits: Number(data.total_units || 0),
+        id: data.id, name: data.name, address: data.address || '', propertyKind:data.property_kind||newBldData.propertyKind||'building', totalUnits: Number(data.total_units || 0),
         totalFloors: data.total_floors ?? undefined, balance: Number(data.balance || 0), collectionStartMonth: newBldData.collectionStartMonth, historicalExpensesTotal: newBldData.historicalExpensesTotal, historicalExceptionalCollectionsTotal: newBldData.historicalExceptionalCollectionsTotal,
         monthlyTarget: Number(data.monthly_target || 0), reserveFund: Number(data.reserve_fund || 0),
         managerName: data.manager_name || '', managerPhone: data.manager_phone || '', manager2Name: data.manager2_name || '', manager2Phone: data.manager2_phone || '', manager3Name: data.manager3_name || '', manager3Phone: data.manager3_phone || '',
