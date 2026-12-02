@@ -1,8 +1,11 @@
 import type { PaymentAccount } from './services/paymentAccounts';
 export type UserRole = 'manager' | 'owner' | 'resident';
 
+export type PropertyKind = 'building' | 'village' | 'compound';
+
 export interface Building {
   id: string;
+  propertyKind?: PropertyKind;
   name: string;
   address: string;
   totalUnits: number;
