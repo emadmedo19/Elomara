@@ -1,6 +1,6 @@
 import {BuildingSetupWizard} from './BuildingSetupWizard';
 import React, { useEffect, useState } from 'react';
-import { Building } from '../types';
+import { Building, type PropertyKind } from '../types';
 import { supabase } from '../lib/supabase';
 import { Building2, Save, X, Phone, MapPin, Layers } from 'lucide-react';
 import { BuildingDataDeletionButton } from './BuildingDataDeletionButton';
@@ -28,6 +28,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [name, setName] = useState('');
+  const [propertyKind,setPropertyKind]=useState<PropertyKind>('building');
   const [address, setAddress] = useState('');
   const [totalFloors, setTotalFloors] = useState(1);
   const [totalUnits, setTotalUnits] = useState(0);
@@ -57,6 +58,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
     setApplyMonthlyFeeToAll(false);
     if (isNewBuilding) {
       setName('');
+      setPropertyKind('building');
       setAddress('');
       setTotalFloors(1);
       setTotalUnits(0);
@@ -69,6 +71,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
       setManager3Name(''); setManager3Phone('');
     } else {
       setName(currentBuilding.name);
+      setPropertyKind(currentBuilding.propertyKind||'building');
       setAddress(currentBuilding.address);
       setTotalFloors(currentBuilding.totalFloors || 1);
       setTotalUnits(currentBuilding.totalUnits || 0);
@@ -129,7 +132,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
   const preview=financialSnapshot?previewBuildingBalance(financialSnapshot,{baseOpening:Number(openingBase||0),expenses:historicalExpensesTotal,exceptional:historicalExceptionalCollectionsTotal,openingAlreadyIncluded:openingIncluded===''?null:openingIncluded==='included'}):Number(openingBase||0)+historicalExceptionalCollectionsTotal-historicalExpensesTotal;
 
   const hasUnsavedBuildingDetails = [
-    [name,currentBuilding.name],[address,currentBuilding.address],[totalFloors,currentBuilding.totalFloors||1],[totalUnits,currentBuilding.totalUnits||0],
+    [name,currentBuilding.name],[propertyKind,currentBuilding.propertyKind||'building'],[address,currentBuilding.address],[totalFloors,currentBuilding.totalFloors||1],[totalUnits,currentBuilding.totalUnits||0],
     [monthlyTarget,currentBuilding.monthlyTarget||0],[reserveFund,financialSnapshot?.reserveFund??currentBuilding.reserveFund??0],
     [collectionStartMonth,financialSnapshot?.startMonth??currentBuilding.collectionStartMonth??''],[historicalExpensesTotal,financialSnapshot?.expenses??currentBuilding.historicalExpensesTotal??0],
     [historicalExceptionalCollectionsTotal,financialSnapshot?.exceptional??currentBuilding.historicalExceptionalCollectionsTotal??0],
@@ -146,6 +149,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
     if(!isNewBuilding&&!financialSnapshot){setSaveError('أعد تحميل أرصدة العمارة قبل الحفظ.');return;}
     const data = {
       name: name.trim(),
+      propertyKind,
       address: address.trim(),
       totalFloors: Math.max(1, Number(totalFloors) || 1),
       totalUnits: Math.max(0, Number(totalUnits) || 0),
@@ -182,7 +186,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
       setApplyMonthlyFeeToAll(false);
       if(continueToDistribution){
         setDistributionReload(v=>v+1);
-        setName(data.name);setAddress(data.address);setTotalFloors(data.totalFloors||1);setTotalUnits(data.totalUnits);setMonthlyTarget(data.monthlyTarget);
+        setName(data.name);setPropertyKind(data.propertyKind);setAddress(data.address);setTotalFloors(data.totalFloors||1);setTotalUnits(data.totalUnits);setMonthlyTarget(data.monthlyTarget);
         setManagerName(data.managerName);setManagerPhone(data.managerPhone);setManager2Name(data.manager2Name||'');setManager2Phone(data.manager2Phone||'');setManager3Name(data.manager3Name||'');setManager3Phone(data.manager3Phone||'');
         setFinanceReload(v=>v+1);
       }else onClose();
@@ -219,8 +223,16 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
           {financeLoading&&<p role="status" className="text-xs text-slate-500">جارٍ تحميل الأرصدة...</p>}
           <fieldset disabled={saving||financeLoading||!!financeError} className="space-y-4">
           <div>
-            <label className={label}>اسم العمارة *</label>
-            <input required data-tour="building-name" value={name} onChange={e => setName(e.target.value)} placeholder="اكتب اسم العمارة" className={field} />
+            <label className={label}>نوع العقار</label>
+            <select aria-label="نوع العقار" value={propertyKind} onChange={e=>setPropertyKind(e.target.value as PropertyKind)} className={field}>
+              <option value="building">عمارة سكنية</option>
+              <option value="village">قرية سياحية / فيلات</option>
+              <option value="compound">مجمع سكني (كمبوند)</option>
+            </select>
+          </div>
+          <div>
+            <label className={label}>{propertyKind==='building'?'اسم العمارة *':propertyKind==='village'?'اسم القرية *':'اسم المجمع *'}</label>
+            <input required data-tour="building-name" value={name} onChange={e => setName(e.target.value)} placeholder={propertyKind==='building'?'اكتب اسم العمارة':'اكتب اسم العقار'} className={field} />
           </div>
           <div>
             <label className={label}><MapPin className="w-3.5 h-3.5 inline ml-1" />العنوان</label>
@@ -228,17 +240,17 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={label}><Layers className="w-3.5 h-3.5 inline ml-1" />عدد الأدوار</label>
+              <label className={label}><Layers className="w-3.5 h-3.5 inline ml-1" />{propertyKind==='building'?'عدد الأدوار':'عدد الأدوار (للوحدات متعددة الطوابق)'}</label>
               <input type="number" min="1" max="100" required value={totalFloors} onChange={e => setTotalFloors(Number(e.target.value))} onFocus={e => e.currentTarget.select()} className={field} />
             </div>
             <div>
-              <label className={label}>{isNewBuilding ? 'عدد الشقق التي ستُنشأ' : 'إجمالي الوحدات'}</label>
+              <label className={label}>{isNewBuilding ? (propertyKind==='village'?'عدد الفيلات التي ستُنشأ':'عدد الوحدات التي ستُنشأ') : 'إجمالي الوحدات'}</label>
               <input type="number" min="0" required data-tour="building-units" value={totalUnits} onChange={e => setTotalUnits(Number(e.target.value))} onFocus={e => e.currentTarget.select()} className={field} />
             </div>
           </div>
-          <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">{isNewBuilding ? 'سيتم إنشاء الشقق بأرقام متسلسلة وتوزيعها على الأدوار، وتطبيق الاشتراك الشهري الافتراضي عليها. يمكنك تخصيص اشتراك أي شقة لاحقًا من شاشة الشقق.' : 'عند زيادة العدد، تُضاف الشقق الناقصة تلقائيًا بالاشتراك الشهري الافتراضي. يُطبّق أيضًا على الشقق التي لم يُحدد لها اشتراك (قيمتها صفر)، مع الحفاظ على الاشتراكات المخصصة والمدفوعات الحالية. لا يمكن تقليل العدد عن الشقق المسجلة.'}</p>
+          <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">{isNewBuilding ? (propertyKind==='village'?'سيتم إنشاء الفيلات بأرقام متسلسلة. اترك الأدوار 1، ويمكن تخصيص اشتراك كل فيلا لاحقًا.':'سيتم إنشاء الوحدات بأرقام متسلسلة، ويمكن تخصيص اشتراك كل وحدة لاحقًا.') : 'عند زيادة العدد، تُضاف الشقق الناقصة تلقائيًا بالاشتراك الشهري الافتراضي. يُطبّق أيضًا على الشقق التي لم يُحدد لها اشتراك (قيمتها صفر)، مع الحفاظ على الاشتراكات المخصصة والمدفوعات الحالية. لا يمكن تقليل العدد عن الشقق المسجلة.'}</p>
           <div className="grid grid-cols-1 gap-3">
-            <div><label className={label}>الاشتراك الشهري الافتراضي للشقة</label><input type="number" min="0" value={monthlyTarget} onChange={e => setMonthlyTarget(Number(e.target.value))} onFocus={e => e.currentTarget.select()} className={field} /></div>
+            <div><label className={label}>الاشتراك الشهري الافتراضي للوحدة</label><input type="number" min="0" value={monthlyTarget} onChange={e => setMonthlyTarget(Number(e.target.value))} onFocus={e => e.currentTarget.select()} className={field} /></div>
 
           </div>
           {!isNewBuilding&&<label className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-slate-700"><input type="checkbox" checked={applyMonthlyFeeToAll} onChange={e=>setApplyMonthlyFeeToAll(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/><span>تطبيق الاشتراك على كل الشقق الحالية عند الحفظ ({monthlyTarget.toLocaleString('ar-EG')} جنيه شهريًا). سيستبدل أي اشتراك مخصص ويعيد حساب المستحقات؛ المدفوعات المسجلة تبقى كما هي.</span></label>}
