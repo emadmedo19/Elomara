@@ -21,7 +21,7 @@ export async function billingRequest(buildingId: string, action: 'context' | 've
   if (error || data?.error) {
     const status = error && 'context' in error && error.context instanceof Response ? error.context.status : undefined;
     if (status === 401) throw new Error('تعذر تأكيد تسجيل الدخول. سجّل الدخول مجددًا ثم أعد تحميل الباقات.');
-    if (status === 403) throw new Error('شراء اشتراك العمارة متاح لمدير العمارة المعتمد فقط. السكان يستخدمون التطبيق مجانًا.');
+    if (status === 403) throw new Error('شراء اشتراك العقار متاح لمدير العقار المعتمد فقط. السكان يستخدمون التطبيق مجانًا.');
     throw new Error('تعذر الاتصال بخدمة الاشتراكات. حاول إعادة تحميل الباقات.');
   }
   return data as { available?: boolean; productIds?: string[]; accountId: string; profileId: string; verified?: boolean; pending?: boolean };
