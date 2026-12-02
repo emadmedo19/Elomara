@@ -12,7 +12,7 @@ with sync_playwright() as p:
   page.wait_for_function("window.mock?.fixture==='elomara-membership-fixture-v1'")
   page.get_by_role('button',name='+ إضافة أول عمارة',exact=True).click()
   page.get_by_placeholder('اكتب اسم العمارة').fill('عمارة بعد الحذف')
-  page.get_by_role('button',name='إضافة العمارة',exact=True).click()
+  page.get_by_role('button',name='إضافة عمارة',exact=True).click()
   page.get_by_role('button',name='المزيد',exact=True).wait_for(timeout=12000)
   page.evaluate("window.mock.badProfileGet=true;window.mock.startReads=window.mock.membershipRpcs;Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});")
   if scenario=='missing': page.evaluate('window.mock.membershipMissing=true')
