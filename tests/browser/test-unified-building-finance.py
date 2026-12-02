@@ -78,7 +78,7 @@ with sync_playwright() as p:
   page.close();print('PASS',width,'one building page; no duplicate More item; combined save; independent reserve; pending/failure/stale handling; base preserved; cancel; no overflow',flush=True)
  page=fresh(b,suffix='&tab=treasury-settings')
  expect(page.locator('[data-tour=building-form]')).to_be_visible(timeout=15000)
- expect(page.get_by_role('heading',name='بيانات العمارة',exact=True)).to_be_visible()
+ expect(page.get_by_role('heading',name='بيانات العقار',exact=True)).to_be_visible()
  expect(page.locator('[data-tour=treasury-opening]')).to_have_count(1)
  assert 'tab=more' in page.url
  page.close();print('PASS old treasury links open the unified building form',flush=True)

@@ -2,7 +2,7 @@
 -- identity shim are rolled back by the sentinel subtransaction below.
 DO $test$
 DECLARE b uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); a uuid:=gen_random_uuid();
- actor uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); old_request uuid:=gen_random_uuid(); denied boolean; result public.buildings;
+ actor uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); old_request uuid:=gen_random_uuid(); new_request uuid:=gen_random_uuid(); payment_input jsonb; denied boolean; result public.buildings;
 BEGIN
  BEGIN
   EXECUTE $definition$CREATE OR REPLACE FUNCTION app_auth.user_id() RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $identity$
@@ -44,12 +44,22 @@ BEGIN
    THEN RAISE EXCEPTION 'Reset left financial ledgers'; END IF;
   IF NOT EXISTS(SELECT FROM private.financial_mutation_requests t WHERE t.building_id=b AND t.request_id=old_request AND t.input='{}' AND t.result='{}') THEN RAISE EXCEPTION 'Reset did not invalidate retry payload'; END IF;
   denied:=false;
-  BEGIN PERFORM public.mutate_financial_entry('payment','create',b,NULL,jsonb_build_object('apartmentId',a,'amount',10,'date',current_date,'month','test','method','نقدي'),old_request); EXCEPTION WHEN others THEN denied:=true; END;
+  payment_input:=jsonb_build_object('apartmentId',a,'amount',10,'date',current_date,'month',to_char(current_date,'YYYY-MM'),'method','نقدي');
+  BEGIN
+   PERFORM public.mutate_financial_entry('payment','create',b,NULL,payment_input,old_request);
+  EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM IS DISTINCT FROM 'أعد فتح النموذج بعد تغيير البيانات' THEN RAISE; END IF;
+   denied:=true;
+  END;
   IF NOT denied OR EXISTS(SELECT FROM public.payments WHERE building_id=b) THEN RAISE EXCEPTION 'Delayed retry resurrected reset financial data'; END IF;
   IF NOT EXISTS(SELECT FROM public.apartments WHERE id=a AND monthly_fee=1000 AND paid_amount=0 AND credit_balance=0)
    OR NOT EXISTS(SELECT FROM public.profiles WHERE id=actor AND building_id=b AND approved)
    OR result.collection_start_month IS DISTINCT FROM date_trunc('month',timezone('Africa/Cairo',now()))::date THEN RAISE EXCEPTION 'Reset damaged retained settings or membership'; END IF;
   IF (SELECT balance FROM public.buildings WHERE id=other_b)<>77 THEN RAISE EXCEPTION 'Reset crossed building scope'; END IF;
+  PERFORM public.mutate_financial_entry('payment','create',b,NULL,payment_input,new_request);
+  IF (SELECT count(*) FROM public.payments WHERE building_id=b AND amount=10)<>1 THEN
+   RAISE EXCEPTION 'New payment did not register after reset';
+  END IF;
   -- Force rollback of this entire inner block, including the identity shim.
   RAISE EXCEPTION SQLSTATE 'Z0001' USING MESSAGE='reset rehearsal passed';
  EXCEPTION WHEN SQLSTATE 'Z0001' THEN NULL;

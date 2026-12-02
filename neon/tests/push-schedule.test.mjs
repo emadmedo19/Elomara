@@ -6,9 +6,9 @@ const triggers = JSON.parse(readFileSync(new URL('../triggers.json', import.meta
 const mobile = triggers.find(trigger => trigger.name === 'elomara-mobile');
 const engagement = triggers.find(trigger => trigger.name === 'elomara-engagement');
 
-test('mobile notification fallback runs hourly', () => {
+test('mobile notification fallback runs hourly outside engagement delivery hours', () => {
   assert.equal(mobile?.enabled, true);
-  assert.equal(mobile?.cron, '0 * * * *');
+  assert.equal(mobile?.cron, '2 0-6,9-12,15-16,19-23 * * *');
 });
 
 test('engagement schedule covers exactly three Cairo windows in both seasons', () => {

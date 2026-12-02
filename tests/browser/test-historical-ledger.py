@@ -40,7 +40,7 @@ with sync_playwright() as p:
   page.get_by_role('button',name='المصروفات',exact=True).click()
   expect(page.locator('[data-historical-expenses]')).to_contain_text('10,000')
   page.get_by_role('button',name='الشقق والتحصيل',exact=True).click()
-  expect(page.get_by_text('إجمالي السداد المرتبط بالشقق',exact=True).locator('..')).to_contain_text('3,800 ج.م')
+  expect(page.get_by_text('إجمالي السداد المرتبط بـالشقق',exact=True).locator('..')).to_contain_text('3,800 ج.م')
   page.locator('.apartment-compact-card').filter(has_text='ساكن 1').get_by_title('عرض كشف حساب وتفاصيل الشقة والإيصالات').click()
   details=page.get_by_role('dialog',name='تفاصيل الشقة',exact=True)
   expect(details.get_by_role('button',name='تعديل',exact=True)).to_have_count(1)

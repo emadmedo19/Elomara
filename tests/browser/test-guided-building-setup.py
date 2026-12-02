@@ -21,7 +21,7 @@ with sync_playwright() as p:
   page=fresh(b,width);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   w=open_wizard(page);w.get_by_role('button',name='نقل حسابات عمارتك',exact=False).click()
   next(w);expect(w.get_by_role('alert')).to_contain_text('اكتب الاسم')
-  w.get_by_label('اسم العمارة',exact=True).fill('عمارة الحسابات القديمة');w.get_by_label('عدد الشقق',exact=True).fill('14');w.get_by_label('الاشتراك الشهري لكل شقة (جنيه)',exact=True).fill('100')
+  w.get_by_label('اسم العمارة',exact=True).fill('عمارة الحسابات القديمة');w.get_by_label('عدد شقق',exact=True).fill('14');w.get_by_label('الاشتراك الشهري لكل شقة (جنيه)',exact=True).fill('100')
   w.get_by_label('أول شهر في الحسابات القديمة',exact=True).fill('2025-01');w.get_by_label('آخر شهر في الحسابات القديمة',exact=True).fill('2025-12');next(w)
   expect(w.get_by_text('١٬٢٠٠ جنيه',exact=True)).to_be_visible()
   w.get_by_label('المدفوع الشهري السابق للشقة 1',exact=True).fill('1200');w.get_by_label('المدفوع الشهري السابق للشقة 2',exact=True).fill('1500');next(w)
@@ -51,7 +51,7 @@ with sync_playwright() as p:
   page.close();print('PASS',width,'14 units × 6000 = 84000 due, partial payments, no implicit equal payments, net treasury 3000, reserve validation, previous-step draft, one atomic submit',flush=True)
  for scenario in ['normal','pending']:
   page=fresh(b,390,scenario);w=open_wizard(page,pending=scenario=='pending')
-  w.get_by_role('button',name='تسجيل عمارة جديدة',exact=False).click();w.get_by_label('اسم العمارة',exact=True).fill('بداية جديدة');w.get_by_label('عدد الشقق',exact=True).fill('2');w.get_by_label('الاشتراك الشهري لكل شقة (جنيه)',exact=True).fill('250.75');next(w)
+  w.get_by_role('button',name='تسجيل عمارة جديدة',exact=False).click();w.get_by_label('اسم العمارة',exact=True).fill('بداية جديدة');w.get_by_label('عدد شقق',exact=True).fill('2');w.get_by_label('الاشتراك الشهري لكل شقة (جنيه)',exact=True).fill('250.75');next(w)
   expect(w.get_by_text('راجع قبل الحفظ',exact=True)).to_be_visible();expect(w.get_by_text('المطلوب الاستثنائي:',exact=False)).to_have_count(0)
   w.get_by_label('الموجود حاليًا في خزينة العمارة (جنيه)',exact=True).fill('1000');confirm(w)
   page.evaluate('window.mock.guidedFail=true');w.get_by_role('button',name='حفظ وبدء الاستخدام',exact=True).click();expect(w.get_by_role('alert')).to_contain_text('تعذر تأكيد')
@@ -62,7 +62,7 @@ with sync_playwright() as p:
   assert page.evaluate('window.mock.entities.payments.length')==0;assert page.evaluate('window.mock.entities.historical_monthly_allocations.length')==0
   page.close();print('PASS',scenario,'new-building skip old accounts; failed request preserved and same-key retry; no duplicate creation',flush=True)
  page=fresh(b);w=open_wizard(page);w.get_by_role('button',name='نقل حسابات عمارتك',exact=False).click()
- w.get_by_label('اسم العمارة',exact=True).fill('عمارة أكبر');w.get_by_label('عدد الشقق',exact=True).fill('21');w.get_by_label('الاشتراك الشهري لكل شقة (جنيه)',exact=True).fill('250.75');next(w)
+ w.get_by_label('اسم العمارة',exact=True).fill('عمارة أكبر');w.get_by_label('عدد شقق',exact=True).fill('21');w.get_by_label('الاشتراك الشهري لكل شقة (جنيه)',exact=True).fill('250.75');next(w)
  w.get_by_label('المدفوع الشهري السابق للشقة 1',exact=True).fill('250.75');w.get_by_role('button',name='الشقق التالية',exact=True).click()
  w.get_by_label('المدفوع الشهري السابق للشقة 21',exact=True).fill('50.25');next(w);next(w)
  expect(w.locator('[data-setup-review]')).to_contain_text('٣٠١');w.get_by_label('الموجود حاليًا في خزينة العمارة (جنيه)',exact=True).fill('80');confirm(w);w.get_by_role('button',name='حفظ وبدء الاستخدام',exact=True).click()

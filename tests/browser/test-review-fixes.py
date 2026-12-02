@@ -23,6 +23,7 @@ with sync_playwright() as p:
   expect(form).to_be_visible();expect(form.locator('button[type=submit]').last).to_be_disabled()
   page.evaluate('window.mock.finishFinancial()')
   expect(form).to_have_count(0)
+  page.get_by_role('button',name='إغلاق الإيصال',exact=True).click()
   page.get_by_role('button',name='تم',exact=True).click()
   assert page.evaluate('window.mock.apartments[0].overdue_months')==3
   assert page.evaluate('window.mock.apartments[0].credit_balance')==0
