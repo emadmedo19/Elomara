@@ -226,7 +226,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
     </section>
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="font-semibold">اشتراكات العمارات</h4>
+        <h4 className="font-semibold">اشتراكات العقارات</h4>
         <button type="button" disabled={refreshingBuildings} onClick={() => void refreshBuildings()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:opacity-50">{refreshingBuildings ? 'جارٍ التحديث...' : 'تحديث البيانات'}</button>
       </div>
       <input aria-label="البحث عن عقار" value={buildingSearch} onChange={event => setBuildingSearch(event.target.value)} placeholder="ابحث باسم العقار" className="w-full rounded-xl border border-slate-300 p-3 text-sm" />
@@ -244,7 +244,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
         <div className="font-semibold">{b.name}</div>
         <div>الحالة: {b.status === 'vip' ? 'مجاني' : b.status === 'active' ? 'نشط' : b.status === 'trial' ? 'تجريبي' : 'منتهي'} · الباقة: {b.plan === 'monthly' ? 'شهري' : b.plan === 'annual' ? 'سنوي' : '—'}</div>
         {b.status === 'trial' && b.trial_ends_at && <div>نهاية التجربة: {new Date(b.trial_ends_at).toLocaleDateString('ar-EG')}</div>}
-        {b.paid_through && <div>تاريخ التجديد: {new Date(b.paid_through).toLocaleDateString('ar-EG')}</div>}
+        {b.paid_through && <div>الاشتراك صالح حتى: {new Date(b.paid_through).toLocaleDateString('ar-EG')}</div>}
       </div>)}
     </div>
   </section>}{showPlans && <section dir="rtl" className="mx-4 my-4 space-y-4">
@@ -276,7 +276,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
         className="mt-2 h-1.5 overflow-hidden rounded-full bg-sky-100">
         <div className="h-full origin-right rounded-full bg-sky-600 transition-transform motion-reduce:transition-none" style={{ transform: `scaleX(${trialProgress})` }} />
       </div>}
-      {subscription.status !== 'vip' && subscription.paid_through && <p>تاريخ التجديد: {new Date(subscription.paid_through).toLocaleDateString('ar-EG')}</p>}
+      {subscription.status !== 'vip' && subscription.paid_through && <p>الاشتراك صالح حتى: {new Date(subscription.paid_through).toLocaleDateString('ar-EG')}</p>}
       {subscription.status === 'expired' && <p>لم يتم تقييد استخدام ال{propertyLabel}؛ الدفع الإلكتروني قيد التجهيز.</p>}
     </div>}
     {isVip ? <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
