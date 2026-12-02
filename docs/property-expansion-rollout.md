@@ -27,3 +27,11 @@ Status: source implementation on `main`, **not a Play release**. No production d
 - Existing global loading of full receipts and expenses may generate substantial traffic over time. Financial calculation optimization alone does not solve database transfer; paginated or server-summary data fetching is future work.
 - No tier pricing or 75-unit hard cap is enforced. Keep current subscribers' entitlements unchanged.
 - The 365-villa synthetic accounting regression is only a unit-level simulation and does **not** verify live Neon throughput, report generation speed or device rendering.
+
+## Verification log — December 2, 2026
+- Reviewed main source and AGENTS.md; no new branches or Google Play/OTA releases were created.
+- Added memoization of collection financial state and direct dashboard outstanding-unit aggregation to avoid repeated whole-ledger filtering in large properties.
+- Added an idempotency guard for the additive property-kind check constraint.
+- Independent Node.js in-memory grouping smoke check (not the application test suite): 75 units / 900 synthetic receipts 0.546 ms; 365 units / 4,380 receipts 3.056 ms; 1,000 units / 12,000 receipts 6.981 ms. Amount totals matched all expected values. These are single-machine grouping timings, **not** real app, Android, or Neon performance measurements.
+- Verified code presence and cross-file integration through GitHub source inspection. The repository could not be cloned into the temporary test runtime because github.com DNS was unavailable. Consequently the full TypeScript check, browser/UI checks, and actual repository test file have **not** been executed in this session.
+- No database migration was executed and no live customer records were used. The migration remains pending before any Play release.
