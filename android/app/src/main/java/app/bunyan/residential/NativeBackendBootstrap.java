@@ -17,14 +17,16 @@ import org.json.JSONObject;
 final class NativeBackendBootstrap extends WebViewListener {
     private final MainActivity activity;
     private final String buildId;
+    private final boolean playOnly;
     private final SharedPreferences preferences;
     private boolean verified;
     private boolean checking;
     private boolean cleaned;
 
-    private NativeBackendBootstrap(MainActivity activity, String buildId) {
+    private NativeBackendBootstrap(MainActivity activity, String buildId, boolean playOnly) {
         this.activity = activity;
         this.buildId = buildId;
+        this.playOnly = playOnly;
         preferences = activity.getSharedPreferences("elomara-native-backend", Context.MODE_PRIVATE);
     }
 
@@ -36,7 +38,12 @@ final class NativeBackendBootstrap extends WebViewListener {
             while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
             JSONObject runtime = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
             if ("neon".equals(runtime.optString("backend"))) {
-                builder.addWebViewListener(new NativeBackendBootstrap(activity, runtime.getString("buildId")));
+                boolean playOnly = runtime.optBoolean("playOnly");
+                if (playOnly) {
+                    activity.getSharedPreferences(com.getcapacitor.plugin.WebView.WEBVIEW_PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit().remove(com.getcapacitor.plugin.WebView.CAP_SERVER_PATH).commit();
+                }
+                builder.addWebViewListener(new NativeBackendBootstrap(activity, runtime.getString("buildId"), playOnly));
             }
         } catch (Exception error) {
             // Older/default builds have no migration marker and retain their behavior.
@@ -52,8 +59,13 @@ final class NativeBackendBootstrap extends WebViewListener {
     public void onPageLoaded(WebView view) {
         if (verified || checking) return;
         checking = true;
-        view.evaluateJavascript("document.querySelector('meta[name=\"elomara-backend\"]')?.content || ''", value -> {
-            boolean correctBackend = "\"neon\"".equals(value);
+        String marker = "document.querySelector('meta[name=\"elomara-backend\"]')?.content";
+        if (playOnly) {
+            marker = "(" + marker + " === 'neon' && document.querySelector('meta[name=\"elomara-build-id\"]')?.content === "
+                + JSONObject.quote(buildId) + ")";
+        }
+        view.evaluateJavascript(marker, value -> {
+            boolean correctBackend = playOnly ? "true".equals(value) : "\"neon\"".equals(value);
             boolean migrated = buildId.equals(preferences.getString("verifiedBuild", ""));
             if (correctBackend && (cleaned || migrated)) {
                 verified = true;

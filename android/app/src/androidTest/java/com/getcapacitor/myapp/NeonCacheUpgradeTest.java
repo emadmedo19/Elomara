@@ -32,13 +32,16 @@ public class NeonCacheUpgradeTest {
     private static final String SCRIPT = "self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));" +
         "self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));" +
         "self.addEventListener('fetch',e=>{if(e.request.mode==='navigate'){e.respondWith(Promise.resolve(new Response(" +
-        "'<html><body>legacy-supabase-upgrade-fixture</body></html>',{headers:{'Content-Type':'text/html'}})));}});";
+        "'<html>FIXTURE_MARKERS<body>legacy-upgrade-fixture</body></html>',{headers:{'Content-Type':'text/html'}})));}});";
 
     private static WebResourceResponse fixture(WebResourceRequest request) {
         if (!WORKER.equals(request.getUrl().getPath())) return null;
         return new WebResourceResponse("application/javascript", "UTF-8", 200, "OK",
             Collections.singletonMap("Service-Worker-Allowed", "/"),
-            new ByteArrayInputStream(SCRIPT.getBytes(StandardCharsets.UTF_8)));
+            new ByteArrayInputStream(SCRIPT.replace("FIXTURE_MARKERS",
+                "true".equals(request.getUrl().getQueryParameter("playOnly"))
+                    ? "<meta name=elomara-backend content=neon><meta name=elomara-build-id content=stale>"
+                    : "").getBytes(StandardCharsets.UTF_8)));
     }
 
     private static String evaluate(WebView view, String javascript) throws Exception {
@@ -61,12 +64,15 @@ public class NeonCacheUpgradeTest {
     }
 
     @Test
-    public void oldServiceWorkerCannotKeepSupabaseAfterNeonRestart() throws Exception {
+    public void oldServiceWorkerCannotKeepStaleAppAfterNeonRestart() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        boolean playOnly;
         try (InputStream runtime = context.getAssets().open("public/elomara-runtime.json")) {
             byte[] buffer = new byte[1024];
             int count = runtime.read(buffer);
-            Assume.assumeTrue(new String(buffer, 0, count, StandardCharsets.UTF_8).contains("\"backend\":\"neon\""));
+            String identity = new String(buffer, 0, count, StandardCharsets.UTF_8);
+            Assume.assumeTrue(identity.contains("\"backend\":\"neon\""));
+            playOnly = identity.contains("\"playOnly\":true");
         }
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             AtomicReference<Bridge> bridgeRef = new AtomicReference<>();
@@ -95,12 +101,12 @@ public class NeonCacheUpgradeTest {
                 "const tx=db.transaction('data','readwrite');tx.objectStore('data').put('preserved','probe');" +
                 "tx.oncomplete=()=>{db.close();resolve();};};r.onerror=reject;});" +
                 "await caches.open('legacy-navigation-fixture');" +
-                "await navigator.serviceWorker.register('" + WORKER + "',{scope:'/'});" +
+                "await navigator.serviceWorker.register('" + WORKER + "?playOnly=" + playOnly + "',{scope:'/'});" +
                 "await navigator.serviceWorker.ready;window.__fixtureReady=true;})()");
             waitFor(view, "window.__fixtureReady===true && navigator.serviceWorker.controller!==null");
             InstrumentationRegistry.getInstrumentation().runOnMainSync(view::reload);
             // Reproduce the reported symptom before recreating the upgraded activity.
-            waitFor(view, "document.body?.textContent.includes('legacy-supabase-upgrade-fixture')===true");
+            waitFor(view, "document.body?.textContent.includes('legacy-upgrade-fixture')===true");
             scenario.recreate();
             scenario.onActivity(activity -> bridgeRef.set(activity.getBridge()));
             view = bridgeRef.get().getWebView();

@@ -8,15 +8,19 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const backend = env.VITE_BACKEND_PROVIDER === 'neon' ? 'neon' : 'supabase';
   const buildId = env.VITE_BUILD_ID || 'local';
+  const playOnly = env.VITE_PLAY_ONLY === 'true';
   return {
     plugins: [
       {
         name: 'elomara-runtime-identity',
         transformIndexHtml() {
-          return [{ tag: 'meta', attrs: { name: 'elomara-backend', content: backend }, injectTo: 'head-prepend' }];
+          return [
+            { tag: 'meta', attrs: { name: 'elomara-backend', content: backend }, injectTo: 'head-prepend' },
+            { tag: 'meta', attrs: { name: 'elomara-build-id', content: buildId }, injectTo: 'head-prepend' },
+          ];
         },
         generateBundle() {
-          this.emitFile({ type: 'asset', fileName: 'elomara-runtime.json', source: JSON.stringify({ backend, buildId }) });
+          this.emitFile({ type: 'asset', fileName: 'elomara-runtime.json', source: JSON.stringify({ backend, buildId, playOnly }) });
         },
       },
       react(),
