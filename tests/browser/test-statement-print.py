@@ -8,7 +8,7 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 url='http://127.0.0.1:'+str(server.server_port)
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
- for count in [14,80]:
+ for count in [14,80,365]:
   page=b.new_page(viewport={'width':390,'height':844});page.goto(url+'/?count='+str(count))
   page.get_by_role('button',name='طباعة / حفظ PDF',exact=True).click()
   page.wait_for_function('window.printedHTML')
