@@ -221,13 +221,13 @@ export const LoginView: React.FC = () => {
               <div className="text-center">
                 <div className="fotouh-login-card-icon"><Building2 className="h-8 w-8"/></div>
                 <h2 className="text-xl font-bold">اختار طريقة البدء</h2>
-                <p className="mt-2 text-sm text-slate-500">تقدر تنشئ عمارة جديدة أو تقدم طلب انضمام بكود العمارة.</p>
+                <p className="mt-2 text-sm text-slate-500">سجّل عمارة أو كومباوند أو قرية، أو قدّم طلب انضمام بكود العقار.</p>
               </div>
               {error && <p className="fotouh-message error"><AlertCircle/>{error}</p>}
               {notice && <p className="fotouh-message success"><CheckCircle2/>{notice}</p>}
               <AppTour key={`${user.id}:setup`} mode="setup" />
               <TourHelpButton />
-              <button data-tour="setup-guided" type="button" onClick={()=>setSetupOpen(true)} className="min-h-12 w-full rounded-xl bg-teal-700 p-4 font-bold text-white">أنا مدير — تسجيل عمارة جديدة أو نقل حسابات عمارتك</button>
+              <button data-tour="setup-guided" type="button" onClick={()=>setSetupOpen(true)} className="min-h-12 w-full rounded-xl bg-teal-700 p-4 font-bold text-white">أنا مدير — تسجيل عمارة أو كومباوند أو قرية</button>
               {setupOpen&&<div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-100 p-3"><BuildingSetupWizard onCancel={()=>setSetupOpen(false)} onDone={()=>setSetupOpen(false)}/></div>}
               <details><summary className="min-h-11 cursor-pointer py-3 text-sm text-slate-500">التسجيل المباشر بدون الخطوات</summary>
               <form data-tour="setup-manager" onSubmit={createBuilding} className="space-y-3 rounded-2xl border border-slate-200 p-4">

@@ -1499,7 +1499,7 @@ function AppContent() {
             حسابك جاهز، لكن لسه مفيش أي عمارات أو شقق أو سكان مسجلين.
             ابدأ بإضافة بيانات أول عمارة وعدد الشقق والأدوار، وسيتم تجهيز الشقق تلقائيًا.
           </p>
-          <button type="button" onClick={()=>setIsSetupWizardOpen(true)} className="mb-3 min-h-12 w-full rounded-xl bg-teal-500 p-3 font-bold text-slate-900">تسجيل عمارة جديدة أو نقل حسابات عمارتك</button>
+          <button type="button" onClick={()=>setIsSetupWizardOpen(true)} className="mb-3 min-h-12 w-full rounded-xl bg-teal-500 p-3 font-bold text-slate-900">تسجيل عمارة أو كومباوند أو قرية</button>
           <button
             data-tour="create-building"
             onClick={() => setIsBuildingModalOpen(true)}
