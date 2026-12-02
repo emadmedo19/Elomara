@@ -209,8 +209,8 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">{isNewBuilding ? 'إضافة أول عمارة' : 'بيانات العمارة'}</h2>
-              <p className="text-xs text-slate-500">{isNewBuilding ? 'أدخل البيانات وسيتم إنشاء الشقق تلقائيًا حسب العدد والأدوار' : 'تعديل بيانات العمارة الحالية'}</p>
+              <h2 className="text-base font-bold text-slate-900">{isNewBuilding ? 'إضافة عقار جديد' : 'بيانات العقار'}</h2>
+              <p className="text-xs text-slate-500">{isNewBuilding ? 'أدخل البيانات وسيتم إنشاء الوحدات تلقائيًا' : 'تعديل بيانات العقار الحالية'}</p>
             </div>
           </div>
           <button type="button" data-tour="building-close" disabled={saving} onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100"><X className="w-5 h-5" /></button>
@@ -248,7 +248,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
               <input type="number" min="0" required data-tour="building-units" value={totalUnits} onChange={e => setTotalUnits(Number(e.target.value))} onFocus={e => e.currentTarget.select()} className={field} />
             </div>
           </div>
-          <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">{isNewBuilding ? (propertyKind==='village'?'سيتم إنشاء الفيلات بأرقام متسلسلة. اترك الأدوار 1، ويمكن تخصيص اشتراك كل فيلا لاحقًا.':'سيتم إنشاء الوحدات بأرقام متسلسلة، ويمكن تخصيص اشتراك كل وحدة لاحقًا.') : 'عند زيادة العدد، تُضاف الشقق الناقصة تلقائيًا بالاشتراك الشهري الافتراضي. يُطبّق أيضًا على الشقق التي لم يُحدد لها اشتراك (قيمتها صفر)، مع الحفاظ على الاشتراكات المخصصة والمدفوعات الحالية. لا يمكن تقليل العدد عن الشقق المسجلة.'}</p>
+          <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">{isNewBuilding ? (propertyKind==='village'?'سيتم إنشاء الفيلات بأرقام متسلسلة. اترك الأدوار 1، ويمكن تخصيص اشتراك كل فيلا لاحقًا.':'سيتم إنشاء الوحدات بأرقام متسلسلة، ويمكن تخصيص اشتراك كل وحدة لاحقًا.') : 'عند زيادة العدد، تُضاف الوحدات الناقصة تلقائيًا بالاشتراك الشهري الافتراضي، مع الحفاظ على الاشتراكات المخصصة والمدفوعات الحالية. لا يمكن تقليل العدد عن الوحدات المسجلة.'}</p>
           <div className="grid grid-cols-1 gap-3">
             <div><label className={label}>الاشتراك الشهري الافتراضي للوحدة</label><input type="number" min="0" value={monthlyTarget} onChange={e => setMonthlyTarget(Number(e.target.value))} onFocus={e => e.currentTarget.select()} className={field} /></div>
 
