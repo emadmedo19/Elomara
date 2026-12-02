@@ -54,7 +54,7 @@ export function usePlayBilling(buildingId: string | undefined, propertyKind: Pro
         if (disposed) return;
         const matchingProducts = catalog.products.filter(product => productAllowed(propertyKind, product, context.productIds));
         setProducts(matchingProducts); setReady(true);
-        if (matchingProducts.length === 0) setMessage('لم يعرض Google Play باقات لهذا الحساب. تأكد من تثبيت آخر نسخة من المتجر والانضمام للاختبار بنفس حساب Google، ثم أعد تحميل الباقات.');
+        if (matchingProducts.length === 0) setMessage('لم يعرض Google Play باقات لهذا الحساب. أعد تحميل الباقات.' + '\n' + `نوع العقار: ${propertyKind} | السيرفر: ${context.productIds?.join(', ') ?? 'missing'} | المتجر: ${catalog.products.map(p => p.productId).join(', ') || 'empty'} | ${catalog.diagnostics?.join(' ; ') ?? 'native diagnostics unavailable'}`);
         else if (matchingProducts.length < 2) setMessage('لم تكتمل أسعار الباقات من Google Play. حاول إعادة تحميل الباقات.');
         const purchaseListener = await PlayBilling.addListener('purchasesUpdated', data => { void verify(data.purchases); });
         if (disposed) { await purchaseListener.remove(); return; }
