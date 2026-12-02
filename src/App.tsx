@@ -1,13 +1,6 @@
 import {PaymentReceiptCenter} from './components/PaymentReceiptCenter';
 import {requestPaymentReceipt} from './services/paymentReceipts';
 import { isNeonBackend, saveNeonBuildingManagement, createNeonBuildingWithFinances } from './lib/neon';
-// Widen this dynamic projection to string so the Supabase type-level SQL parser
-// does not expand both long literal selections into an unrepresentable union.
-// Existing Supabase installations do not yet have the Neon-only property_kind column.
-const buildingSelectFields: string = isNeonBackend
-  ? 'id,name,address,total_units,total_floors,property_kind,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone'
-  : 'id,name,address,total_units,total_floors,balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager3_phone';
-
 import { useBuildingReadOnly, SubscriptionReadOnlyNotice } from './components/SubscriptionReadOnlyNotice';
 import { IntroWindowLights } from './components/IntroWindowLights';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
@@ -63,6 +56,31 @@ import { LoginView } from './components/LoginView';
 import { supabase } from './lib/supabase';
 import { mapPayment, mapExpense, mapAudit, mergeFinancialApartment, mutateFinancialEntry, type FinancialMutationResult } from './services/financialMutations';
 import { checkForOtaUpdate } from './services/otaUpdates';
+
+type BuildingRow = {
+  id: string;
+  name: string;
+  address: string | null;
+  total_units: number | null;
+  total_floors: number | null;
+  property_kind?: Building['propertyKind'];
+  balance: number | string | null;
+  collection_start_month: string | null;
+  historical_expenses_total: number | string | null;
+  historical_exceptional_collections_total: number | string | null;
+  monthly_target: number | string | null;
+  reserve_fund: number | string | null;
+  manager_name: string | null;
+  manager_phone: string | null;
+  manager2_name: string | null;
+  manager2_phone: string | null;
+  manager3_name: string | null;
+  manager3_phone: string | null;
+};
+
+// Use an explicit row type to avoid parsing the two projections into a complex union.
+// Legacy Supabase installations do not have the Neon-only property_kind column.
+const buildingSelectFields: string = `id,name,address,total_units,total_floors,${isNeonBackend ? 'property_kind,' : ''}balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone`;
 
 const managerTabs = ['dashboard', 'collections', 'expenses', 'reports', 'resident', 'chat', 'image-studio', 'approvals', 'polls', 'exceptional-collections', 'services', 'more', 'app-settings', 'treasury-settings'];
 const tabFromLocation = () => {
@@ -191,7 +209,7 @@ function AppContent() {
           if (refreshError) throw refreshError;
           if (refreshed.session?.user.id !== user.id) throw new Error('Account changed during restore');
         }
-        const { data, error } = await supabase.from('buildings').select(buildingSelectFields).order('created_at').abortSignal(requestController.signal);
+        const { data, error } = await supabase.from('buildings').select<string, BuildingRow>(buildingSelectFields).order('created_at').abortSignal(requestController.signal);
         if (cancelled || timedOut) return;
         if (error) throw error;
         if (!Array.isArray(data)) throw new Error('Incomplete building response');
@@ -201,7 +219,7 @@ function AppContent() {
           throw new Error('Expected building is not available yet');
         }
         {
-          const rows: Building[] = (data || []).map((r: any) => ({ id:r.id,name:r.name,address:r.address || '',totalUnits:Number(r.total_units || 0),totalFloors:r.total_floors ?? undefined,propertyKind:r.property_kind||'building',balance:Number(r.balance || 0),collectionStartMonth:r.collection_start_month?.slice(0,7),historicalExpensesTotal:Number(r.historical_expenses_total || 0),historicalExceptionalCollectionsTotal:Number(r.historical_exceptional_collections_total || 0),monthlyTarget:Number(r.monthly_target || 0),reserveFund:Number(r.reserve_fund || 0),managerName:r.manager_name || '',managerPhone:r.manager_phone || '',manager2Name:r.manager2_name || '',manager2Phone:r.manager2_phone || '',manager3Name:r.manager3_name || '',manager3Phone:r.manager3_phone || '' }));
+          const rows: Building[] = data.map(r => ({ id:r.id,name:r.name,address:r.address || '',totalUnits:Number(r.total_units || 0),totalFloors:r.total_floors ?? undefined,propertyKind:r.property_kind||'building',balance:Number(r.balance || 0),collectionStartMonth:r.collection_start_month?.slice(0,7),historicalExpensesTotal:Number(r.historical_expenses_total || 0),historicalExceptionalCollectionsTotal:Number(r.historical_exceptional_collections_total || 0),monthlyTarget:Number(r.monthly_target || 0),reserveFund:Number(r.reserve_fund || 0),managerName:r.manager_name || '',managerPhone:r.manager_phone || '',manager2Name:r.manager2_name || '',manager2Phone:r.manager2_phone || '',manager3Name:r.manager3_name || '',manager3Phone:r.manager3_phone || '' }));
           setBuildings(rows); setCurrentBuildingIdState(rows[0]?.id || '');
           if (rows.length) {
             await loadSharedWorkflows(rows.map(b => b.id));
@@ -442,7 +460,7 @@ function AppContent() {
       // Refresh the entities currently connected to Supabase.
       const { data: buildingRows, error: buildingError } = await supabase
         .from('buildings')
-        .select(buildingSelectFields)
+        .select<string, BuildingRow>(buildingSelectFields)
         .order('created_at');
       if (managerScopeRef.current !== refreshScope) return;
       if (buildingError) throw buildingError;
@@ -452,7 +470,7 @@ function AppContent() {
         throw new Error('Expected building is not available yet');
       }
 
-      const refreshedBuildings: Building[] = (buildingRows || []).map((r: any) => ({
+      const refreshedBuildings: Building[] = buildingRows.map(r => ({
         id:r.id, name:r.name, address:r.address || '', totalUnits:Number(r.total_units || 0),
         totalFloors:r.total_floors ?? undefined,propertyKind:r.property_kind||'building', balance:Number(r.balance || 0),
         collectionStartMonth:r.collection_start_month?.slice(0,7), historicalExpensesTotal:Number(r.historical_expenses_total||0), historicalExceptionalCollectionsTotal:Number(r.historical_exceptional_collections_total||0),
