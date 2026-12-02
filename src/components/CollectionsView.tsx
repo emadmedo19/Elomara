@@ -111,7 +111,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     }
     return new Map(buildingApartments.map(apt => [
       apt.id, calculateApartmentFinancials(apt, grouped.get(apt.id) || [])
-    ]));
+    ] as const));
   }, [apartments, payments, currentBuilding.id]);
 
   const financialsFor = (apt: Apartment) => financialsByApartment.get(apt.id) ?? calculateApartmentFinancials(apt, []);
