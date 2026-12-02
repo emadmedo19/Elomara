@@ -35,7 +35,7 @@ export function usePlayBilling(buildingId: string | undefined, propertyKind: Pro
         catch { failures++; }
       }
       if (!disposed) {
-        if (failures) setMessage('بعض المشتريات لم يتم التحقق منها لهذه العمارة. أعد محاولة الاستعادة من حساب المدير الذي اشترى الاشتراك.');
+        if (failures) setMessage('بعض المشتريات لم يتم التحقق منها لهذا العقار. أعد محاولة الاستعادة من حساب المدير الذي اشترى الاشتراك.');
         await refresh();
       }
     };
@@ -54,7 +54,7 @@ export function usePlayBilling(buildingId: string | undefined, propertyKind: Pro
         if (disposed) return;
         const matchingProducts = catalog.products.filter(product => productAllowed(propertyKind, product, context.productIds));
         setProducts(matchingProducts); setReady(true);
-        if (matchingProducts.length === 0) setMessage('لم يعرض Google Play باقات لهذا الحساب. أعد تحميل الباقات.' + '\n' + `نوع العقار: ${propertyKind} | السيرفر: ${context.productIds?.join(', ') ?? 'missing'} | المتجر: ${catalog.products.map(p => p.productId).join(', ') || 'empty'} | ${catalog.diagnostics?.join(' ; ') ?? 'native diagnostics unavailable'}`);
+        if (matchingProducts.length === 0) setMessage('لم يعرض Google Play باقات لهذا الحساب. تأكد من حساب المتجر ثم أعد تحميل الباقات.');
         else if (matchingProducts.length < 2) setMessage('لم تكتمل أسعار الباقات من Google Play. حاول إعادة تحميل الباقات.');
         const purchaseListener = await PlayBilling.addListener('purchasesUpdated', data => { void verify(data.purchases); });
         if (disposed) { await purchaseListener.remove(); return; }
@@ -96,7 +96,7 @@ export function usePlayBilling(buildingId: string | undefined, propertyKind: Pro
         try { await billingRequest(buildingId, 'verify', item.token); verified++; } catch { /* Other buildings/accounts must never be rebound. */ }
       }
       await refresh();
-      setMessage(verified ? 'تم التحقق من مشتريات هذه العمارة.' : 'تم تحديث الحالة. لا توجد مشتريات قابلة للاستعادة لهذا المدير وهذه العمارة.');
+      setMessage(verified ? 'تم التحقق من مشتريات هذه العمارة.' : 'تم تحديث الحالة. لا توجد مشتريات قابلة للاستعادة لهذا المدير وهذا العقار.');
     } catch { setMessage('تعذر استعادة المشتريات. حاول مرة أخرى.'); }
     finally { setBusy(false); }
   };
