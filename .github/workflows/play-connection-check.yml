@@ -1,0 +1,57 @@
+name: Google Play connection check
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/play-connection-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Google authentication library
+        run: python -m pip install 'google-auth==2.40.3' 'requests==2.32.5'
+      - name: Check saved secret and read production release status without publishing
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python - <<'PY'
+          import os, json, sys
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import AuthorizedSession, Request
+          raw = os.environ.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
+          if not raw.strip():
+              sys.exit("Secret GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is missing or empty.")
+          print("GitHub secret exists.")
+          try:
+              info = json.loads(raw)
+              if info.get("client_email") != "elomara-publisher@elomara-publishing.iam.gserviceaccount.com":
+                  sys.exit("Unexpected service account; check the saved JSON.")
+              credentials = service_account.Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          except Exception:
+              sys.exit("Invalid service account JSON. Secret contents omitted.")
+          try:
+              credentials.refresh(Request())
+          except Exception:
+              sys.exit("Google authentication failed. Verify that the key is active. Credentials omitted.")
+          print("Google service account authenticated.")
+          session = AuthorizedSession(credentials)
+          url = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/app.bunyan.residential/tracks/production/releases"
+          try:
+              response = session.get(url, timeout=30)
+          except Exception:
+              sys.exit("Network request failed.")
+          print("Google Play HTTP status:", response.status_code)
+          if response.status_code != 200:
+              sys.exit("App access not verified. Check Play Console permissions and activation.")
+          releases = response.json().get("releases", [])
+          for release in releases:
+              print("Production release:", release.get("releaseLifecycleState"), "version codes:", [a.get("versionCode") for a in release.get("activeArtifacts", [])])
+          print("Google Play app access verified. No edits created, no release uploaded or published.")
+          PY
