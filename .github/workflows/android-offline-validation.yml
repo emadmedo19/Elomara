@@ -37,6 +37,7 @@ jobs:
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
           npm ci
+          node --test tests/playUpdates.test.mjs
       - name: Build isolated Neon web bundle without runtime secrets
         env:
           VITE_BACKEND_PROVIDER: neon

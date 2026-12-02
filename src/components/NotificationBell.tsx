@@ -5,6 +5,7 @@ import { Bell, X, CheckCheck, RefreshCw, Megaphone, Wrench, Wallet, CalendarDays
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { applyOtaUpdate, getOtaSnapshot, subscribeToOta } from '../services/otaUpdates';
+import { checkPlayUpdate, getPlayUpdateSnapshot, initializePlayUpdates, markPlayUpdateRead, openPlayUpdate, subscribeToPlayUpdate } from '../services/playUpdates';
 interface Notice { entity_id?:string; id: string; title: string; body: string; category: string; created_at: string; read_at: string | null; manager_target: string; member_target: string; }
 const categoryIcons = { app_updates: Download, announcements: Megaphone, maintenance_tickets: Wrench, payments: Wallet, expenses: Wallet, facility_bookings: CalendarDays, building_join_requests: UserCheck, building_polls: BarChart3, building_treasury_settings_audit: Wallet, app_settings: Settings };
 const dateLabel = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }).format(date); };
@@ -24,8 +25,14 @@ export function NotificationBell({ onNavigate }: { onNavigate: (page: string) =>
   const dialog = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const ota = useSyncExternalStore(subscribeToOta, getOtaSnapshot, getOtaSnapshot);
+  const playUpdate = useSyncExternalStore(subscribeToPlayUpdate, getPlayUpdateSnapshot, getPlayUpdateSnapshot);
+  const [playError, setPlayError] = useState('');
+  const showPlayUpdate = playUpdate.versionCode !== null && (filter === 'all' || !playUpdate.read);
+  useEffect(() => { initializePlayUpdates(); }, []);
+  useEffect(() => { if (open) void checkPlayUpdate(); }, [open]);
+  useEffect(() => { setPlayError(''); }, [playUpdate.versionCode, open]);
   const rows = inbox.scope === scope ? inbox.rows : [];
-  const unread = (inbox.scope === scope ? inbox.count : 0) + (ota.manifest ? 1 : 0);
+  const unread = (inbox.scope === scope ? inbox.count : 0) + (ota.manifest ? 1 : 0) + (playUpdate.versionCode !== null && !playUpdate.read ? 1 : 0);
   const openRef = useRef(open); openRef.current = open;
   const refresh = useCallback(async () => {
     if (!userId || !buildingId) return;
@@ -131,11 +138,12 @@ export function NotificationBell({ onNavigate }: { onNavigate: (page: string) =>
         <div className="notification-toolbar"><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>الكل</button><button type="button" aria-pressed={filter==='unread'} onClick={()=>setFilter('unread')}>غير المقروء</button><button type="button" aria-label="تحديث الإشعارات" disabled={loading} onClick={()=>void refresh()}><RefreshCw size={17} className={loading?'animate-spin':''}/></button></div>
         {error && <p role="alert" className="settings-error">{error}</p>}
         <div className="notification-items" aria-busy={loading}>
+          {showPlayUpdate && <div className={`notification-item ${playUpdate.read ? '' : 'notification-unread'}`}><span className="settings-icon settings-icon-blue"><Download size={23}/></span><div><strong>تحديث جديد متاح لتطبيق العمارة</strong><p>نسخة جديدة متاحة على Google Play. تقدر تحدّث في أي وقت وتكمّل استخدام التطبيق عادي.</p><div className="flex flex-wrap items-center gap-2 mt-2"><button type="button" className="notification-update" onClick={async()=>{setPlayError('');if(!await openPlayUpdate())setPlayError('تعذر فتح Google Play. حاول مرة أخرى.');}}>تحديث من Google Play</button>{!playUpdate.read && <button type="button" className="px-2 py-1 text-sm" onClick={markPlayUpdateRead}>لاحقًا</button>}</div>{playError && <p role="status">{playError}</p>}</div></div>}
           {ota.manifest && <div className="notification-item notification-unread"><span className="settings-icon settings-icon-blue"><Download size={23}/></span><div><strong>تحديث جديد للتطبيق</strong><p>احفظ شغلك المفتوح قبل التحديث؛ التطبيق هيعيد الفتح.</p><button type="button" className="notification-update" disabled={ota.phase==='downloading'||ota.phase==='applying'} onClick={()=>void applyOtaUpdate()}>{ota.phase==='downloading'||ota.phase==='applying'?'جارٍ التحديث…':'حدّث الآن'}</button></div></div>}
           {rows.filter(row=>filter==='all'||!row.read_at).map(row=>{const Icon=categoryIcons[row.category as keyof typeof categoryIcons]||Bell;return <button type="button" key={row.id} className={`notification-item ${row.read_at?'':'notification-unread'}`} onClick={()=>go(row)}><span className={`settings-icon settings-icon-${row.category==='maintenance_tickets'?'violet':row.category==='announcements'?'blue':'teal'}`}><Icon size={23}/></span><span><strong>{row.title}</strong><span className="notification-body">{row.body}</span><time dateTime={row.created_at}>{dateLabel(row.created_at)}</time></span>{!row.read_at && <span className="notification-dot" aria-label="غير مقروء"/>}</button>})}
-          {!ota.manifest && !rows.some(row=>filter==='all'||!row.read_at) && <p className="notification-empty" role="status">{loading?'جارٍ تحميل الإشعارات…':error?'اضغط تحديث للمحاولة مرة أخرى.':filter==='unread'?'لا توجد إشعارات غير مقروءة':'لا توجد إشعارات حاليًا'}</p>}
+          {!showPlayUpdate && !ota.manifest && !rows.some(row=>filter==='all'||!row.read_at) && <p className="notification-empty" role="status">{loading?'جارٍ تحميل الإشعارات…':error?'اضغط تحديث للمحاولة مرة أخرى.':filter==='unread'?'لا توجد إشعارات غير مقروءة':'لا توجد إشعارات حاليًا'}</p>}
         </div>
-        <div className="notification-footer"><small>أحدث ٨٠ إشعارًا • يتم التحديث تلقائيًا</small><button type="button" disabled={saving||!rows.some(row=>!row.read_at)} onClick={()=>void markRead()}><CheckCheck size={17}/>قراءة الكل</button></div>
+        <div className="notification-footer"><small>أحدث ٨٠ إشعارًا • يتم التحديث تلقائيًا</small><button type="button" disabled={saving||(!rows.some(row=>!row.read_at)&&(playUpdate.versionCode===null||playUpdate.read))} onClick={()=>{markPlayUpdateRead();void markRead();}}><CheckCheck size={17}/>قراءة الكل</button></div>
       </div>
     </div>,document.body)}
   </>;

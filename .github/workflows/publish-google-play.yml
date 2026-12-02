@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$RELEASE_SOURCE_SHA"
-          node --test tests/neonClient.test.mjs tests/otaUpdates.test.mjs tests/paymentTotals.test.mjs
+          node --test tests/neonClient.test.mjs tests/otaUpdates.test.mjs tests/playUpdates.test.mjs tests/paymentTotals.test.mjs
           npm run lint
           npm run build
           node -e "const r=require('./dist/elomara-runtime.json');if(r.backend!=='neon'||r.buildId!==process.env.RELEASE_SOURCE_SHA)throw Error('Incorrect embedded release identity')"

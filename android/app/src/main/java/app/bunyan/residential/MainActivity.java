@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     protected void load() {
         registerPlugin(AnnouncementFilesPlugin.class);
         registerPlugin(PlayBillingPlugin.class);
+        registerPlugin(PlayStoreUpdatesPlugin.class);
         NativeBackendBootstrap.attach(this, bridgeBuilder);
         super.load();
     }
