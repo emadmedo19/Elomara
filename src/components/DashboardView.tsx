@@ -1,3 +1,4 @@
+import { propertyLabels, recognizedPropertyKind } from '../services/propertyLabels';
 import React from 'react';
 import { Building, Apartment, Expense, Announcement, MaintenanceTicket, Payment } from '../types';
 import { calculateBuildingFinancials } from '../services/financialAccounting';
@@ -56,7 +57,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className="elomara-light-dashboard space-y-5 pb-5" dir="rtl">
       <section data-tour="dashboard-welcome" className="light-welcome" aria-label="ملخص العقار">
         <div className="light-welcome-heading">
-          <div><h1>مرحبًا بك</h1><p>في إدارة {building.name || 'العمارة'}</p></div>
+          <div><h1>مرحبًا بك</h1><p>في إدارة {building.name || `ال${propertyLabels[recognizedPropertyKind(building.propertyKind)]}`}</p></div>
           <span className="light-month"><CalendarDays size={15} aria-hidden="true" />{monthName}</span>
         </div>
         <div className="light-welcome-actions">
@@ -102,7 +103,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="rounded-2xl bg-indigo-50 p-2.5 text-indigo-700"><Megaphone className="h-5 w-5" /></span><div><h2 className="text-sm font-extrabold text-slate-900">إعلانات العمارة</h2><p className="mt-1 text-[10px] text-slate-500">آخر التنبيهات والقرارات</p></div></div><button onClick={() => onNavigate('image-studio')} className="flex items-center gap-1 text-xs font-bold text-teal-700">إعلان جديد <ChevronLeft className="h-4 w-4" /></button></div>
+          <div className="flex items-center justify-between border-b border-slate-100 p-4 sm:p-5"><div className="flex items-center gap-3"><span className="rounded-2xl bg-indigo-50 p-2.5 text-indigo-700"><Megaphone className="h-5 w-5" /></span><div><h2 className="text-sm font-extrabold text-slate-900">إعلانات ال{propertyLabels[recognizedPropertyKind(building.propertyKind)]}</h2><p className="mt-1 text-[10px] text-slate-500">آخر التنبيهات والقرارات</p></div></div><button onClick={() => onNavigate('image-studio')} className="flex items-center gap-1 text-xs font-bold text-teal-700">إعلان جديد <ChevronLeft className="h-4 w-4" /></button></div>
           <div className="space-y-2 p-3 sm:p-4">
             {announcements.length ? announcements.slice(0,4).map(ann => <article key={ann.id} className="rounded-2xl border border-slate-100 bg-slate-50/80 p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="text-xs font-extrabold text-slate-800">{ann.title}</h3><p className="mt-1 text-[10px] text-slate-400">{dateLabel(ann.date)}</p></div>{canManageAnnouncements && <button type="button" onClick={() => onDeleteAnnouncement?.(ann.id)} aria-label={`حذف الإعلان ${ann.title}`} className="rounded-lg px-2 py-1 text-[10px] font-bold text-rose-600 hover:bg-rose-50">حذف</button>}</div><p className="mt-2 text-xs leading-6 text-slate-600">{ann.content}</p></article>) : <div className="rounded-2xl border border-dashed border-slate-200 py-8 text-center"><Megaphone className="mx-auto h-7 w-7 text-slate-300" /><p className="mt-2 text-xs font-semibold text-slate-500">لا توجد إعلانات حالياً</p></div>}
           </div>
