@@ -50,3 +50,14 @@ jobs:
           curl -fsS http://127.0.0.1:5188/ >/dev/null
           python tests/browser/test-resume-membership.py http://127.0.0.1:5188
           python tests/browser/test-resident-success-feedback.py /tmp/elomara-membership-ui
+
+      - name: Verify 365-villa collections paging and 14-flat compatibility in browser
+        run: |
+          node tests/browser/build-collections-dialog-fixture.mjs /tmp/elomara-village-collections
+          python tests/browser/test-village-collections.py /tmp/elomara-village-collections
+
+      - name: Verify PDF statement contains every villa for 365-unit village
+        run: |
+          python -m pip install 'pymupdf>=1.24,<2'
+          node tests/browser/build-statement-print-fixture.mjs /tmp/elomara-village-statement
+          python tests/browser/test-statement-print.py /tmp/elomara-village-statement
