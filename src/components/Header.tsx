@@ -1,3 +1,4 @@
+import { propertyLabels, unitLabels, recognizedPropertyKind } from '../services/propertyLabels';
 import { BrandLogo } from './BrandLogo';
 import React from 'react';
 import { Building } from '../types';
@@ -29,7 +30,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { isAdmin } = useAuth();
   const navItems = [
     { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
-    { id: 'collections', label: 'الشقق والتحصيل', icon: Building2 },
+    { id: 'collections', label: `${unitLabels[recognizedPropertyKind(currentBuilding.propertyKind)].plural} والتحصيل`, icon: Building2 },
     ...(isAdmin ? [{ id: 'approvals', label: 'طلبات الانضمام', icon: UserCheck }] : []),
     { id: 'expenses', label: 'المصروفات', icon: Receipt },
   ];
@@ -53,7 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
             <label className="flex max-w-[54vw] items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition focus-within:border-teal-400 focus-within:bg-white">
               <Building2 className="h-4 w-4 shrink-0 text-teal-700" />
               <select aria-label="اختيار العقار" value={currentBuilding.id} onChange={event => { const selected = buildings.find(b => b.id === event.target.value); if (selected) onSelectBuilding(selected); }} className="min-w-0 max-w-[38vw] appearance-none bg-transparent text-right outline-none sm:max-w-[240px]">
-                {buildings.map(b => <option key={b.id} value={b.id}>{b.name} • {b.totalUnits} شقة</option>)}
+                {buildings.map(b => <option key={b.id} value={b.id}>{b.name} • {b.totalUnits} {unitLabels[recognizedPropertyKind(b.propertyKind)].singular}</option>)}
               </select><ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             </label>
             <button data-tour="manager-buildings" onClick={onOpenBuildingManagement} title="إدارة العقارات" aria-label="إدارة العقارات" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-teal-200 hover:text-teal-700"><SlidersHorizontal className="h-4 w-4" /></button>
@@ -62,7 +63,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
         <div className="mx-auto hidden max-w-7xl items-center justify-between px-6 pb-2 md:flex">
           <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500"><span className="text-slate-400">المكان الحالي</span><span>/</span><span className="text-teal-800">{currentTab === 'more' ? 'المزيد' : currentTab === 'app-settings' ? 'إعدادات التطبيق' : currentTab === 'treasury-settings' ? 'الرصيد الافتتاحي ووديعة الصيانة' : activeItem?.label || 'لوحة الإدارة'}</span></div>
-          <span className="text-[10px] text-slate-400">{isAdmin ? 'مدير العمارة' : 'مستخدم'}</span>
+          <span className="text-[10px] text-slate-400">{isAdmin ? `مدير ال${propertyLabels[recognizedPropertyKind(currentBuilding.propertyKind)]}` : 'مستخدم'}</span>
         </div>
       </header>
 
