@@ -1,0 +1,177 @@
+name: Build isolated Google Play billing candidate
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: elomara-isolated-play-billing
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Deploy and verify isolated billing backend
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          npm ci --prefix neon
+          branch=br-shy-grass-be4yd4si
+          project=misty-glitter-45861249
+          origin=https://br-shy-grass-be4yd4si-elomara.compute.c-9.us-east-2.aws.neon.tech
+          test -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"
+          if ! neon/node_modules/.bin/neon functions deploy elomara --src neon/functions/index.ts \
+            --project-id "$project" --branch "$branch" \
+            --env GOOGLE_PLAY_BILLING_ENABLED=true \
+            --env "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" \
+            >"$RUNNER_TEMP/neon-billing-deploy.log" 2>&1; then
+            echo "::error::Deployment to the isolated Neon branch failed."
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 5 "$origin/health" | jq -e '.ok == true'
+          {
+            echo VITE_BACKEND_PROVIDER=neon
+            echo VITE_NEON_CANDIDATE=true
+            echo VITE_PLAY_ONLY=true
+            echo "VITE_NEON_FUNCTIONS_URL=$origin"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install image tools
+        run: python -m pip install cairosvg pillow
+
+      - name: Generate unified app branding assets
+        run: python .github/scripts/generate_brand_assets.py
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Verify native Neon session and candidate guards
+        run: node --test tests/neonClient.test.mjs tests/otaUpdates.test.mjs
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Test private signing persistence
+        run: PYTHONDONTWRITEBYTECODE=1 python tests/test_android_signing.py
+
+      - name: Build web app
+        run: npm run build
+        env:
+          VITE_BUILD_ID: ${{ github.sha }}
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Restore original private Android signing key from Neon
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          SIGNING_WORKDIR: ${{ runner.temp }}/elomara-android-signing
+        run: node neon/scripts/download-signing.mjs
+
+      - name: Verify restored private signing bundle and configure Gradle
+        env:
+          SIGNING_WORKDIR: ${{ runner.temp }}/elomara-android-signing
+        run: python .github/scripts/prepare_android_signing.py
+
+      - name: Build upgrade baseline and installable APK with the same stable key
+        working-directory: android
+        run: |
+          set -euo pipefail
+          bash ./gradlew assembleDebug -PelomaraVersionCode=$((1000 + GITHUB_RUN_NUMBER - 1))
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/elomara-upgrade-baseline.apk"
+          bash ./gradlew assembleDebug
+
+      - name: Build signed Google Play release bundle
+        working-directory: android
+        run: bash ./gradlew :app:bundleRelease
+
+      - name: Verify Google Play bundle signature and package for review
+        run: |
+          set -euo pipefail
+          BUNDLE="android/app/build/outputs/bundle/release/app-release.aab"
+          jarsigner -verify "$BUNDLE"
+          mkdir -p release-play
+          cp "$BUNDLE" release-play/Elomara.aab
+          sha256sum release-play/Elomara.aab > release-play/SHA256SUMS.txt
+          printf '%s\n' "Source: ${{ github.sha }}" "Package: app.bunyan.residential" "Isolated Neon billing test build. For internal testing only." > release-play/BUILD.txt
+
+      - name: Upload signed Google Play bundle for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: Elomara-Isolated-Billing-AAB
+          path: release-play/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Enable Android emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+
+      - name: Verify Firebase initialization and app launch on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            bash .github/scripts/verify_android_upgrade.sh "$RUNNER_TEMP/elomara-upgrade-baseline.apk" android/app/build/outputs/apk/debug/app-debug.apk
+            cd android && bash ./gradlew :app:connectedDebugAndroidTest
+
+      - name: Upload Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-runtime-test-reports
+          path: android/app/build/reports/androidTests/connected/
+          if-no-files-found: ignore
+
+      - name: Print stable Android APK certificate fingerprints
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -E "certificate SHA-(1|256) digest"
+
+      - name: Rename APK for download
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-apk/العمارة-Neon-اختبار.apk"
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: العمارة-Neon-اختبار-APK
+          path: release-apk/العمارة-Neon-اختبار.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove private signing files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/elomara-android-signing"

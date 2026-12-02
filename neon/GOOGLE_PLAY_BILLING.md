@@ -10,9 +10,9 @@ Package: `app.bunyan.residential`. Upload the signed `Elomara-Google-Play-AAB` a
 | --- | --- | --- | --- |
 | `elomara_building_monthly` | `monthly` | P1M | EGP 109.99 |
 | `elomara_building_annual` | `annual` | P1Y | EGP 999 |
-| `elomara_compound_monthly` | `monthly` | P1M | EGP 199.99 |
+| `elomara_compound_monthly` | `monthly` | P1M | EGP 249.99 |
 | `elomara_compound_annual` | `annual` | P1Y | EGP 1,799 |
-| `elomara_village_monthly` | `monthly` | P1M | EGP 299.99 |
+| `elomara_village_monthly` | `monthly` | P1M | EGP 349.99 |
 | `elomara_village_annual` | `annual` | P1Y | EGP 2,699 |
 
 Configure and activate these exact products/base plans and regional availability in Play Console. The UI uses `PricingPhase.getFormattedPrice()` only; no exchange-rate calculation or hardcoded fallback price. Residents pay nothing. No Play free trial is created: the existing server-calculated 14-day building trial stays unchanged. Buying during it starts the Play subscription immediately; Play's confirmation sheet shows the charge.
