@@ -73,17 +73,29 @@ jobs:
               if any(release.get("status") != "completed" for release in releases):
                   raise RuntimeError("Internal track already has an unfinished release.")
               data = Path("release-play/Elomara.aab").read_bytes()
-              result = call(
-                  "POST", host + "/upload" + app + "/edits/" + edit + "/bundles",
-                  "Upload signed AAB", params={"uploadType": "media"},
-                  headers={"Content-Type": "application/octet-stream"}, data=data,
-              )
+              digest = hashlib.sha256(data).hexdigest()
+              bundles = call("GET", base + "/bundles", "List existing bundles").get("bundles", [])
+              matches = [b for b in bundles if b.get("sha256", "").lower() == digest]
+              if len(matches) > 1:
+                  raise RuntimeError("Ambiguous matching bundles.")
+              if matches:
+                  result = matches[0]
+                  print("Reusing existing bundle with identical SHA256.", flush=True)
+              else:
+                  result = call(
+                      "POST", host + "/upload" + app + "/edits/" + edit + "/bundles",
+                      "Upload signed AAB", params={"uploadType": "media"},
+                      headers={"Content-Type": "application/octet-stream"}, data=data,
+                  )
               code = int(result["versionCode"])
-              if result.get("sha256", "").lower() != hashlib.sha256(data).hexdigest():
-                  raise RuntimeError("Uploaded AAB digest does not match.")
-              existing = [int(code) for release in releases for code in release.get("versionCodes", [])]
-              if existing and code <= max(existing):
-                  raise RuntimeError("Candidate version is not newer than the internal release.")
+              if result.get("sha256", "").lower() != digest:
+                  raise RuntimeError("Candidate AAB digest does not match.")
+              existing = [int(v) for release in releases for v in release.get("versionCodes", [])]
+              if existing and code == max(existing):
+                  print(f"Verified candidate already on internal track: {code}", flush=True)
+                  raise SystemExit(0)
+              if existing and code < max(existing):
+                  raise RuntimeError("Candidate version is older than the internal release.")
               release = {"name": f"Elomara billing test {code}", "versionCodes": [str(code)], "status": "completed"}
               call("PUT", base + "/tracks/internal", "Set internal release",
                    json={"track": "internal", "releases": [release]})
