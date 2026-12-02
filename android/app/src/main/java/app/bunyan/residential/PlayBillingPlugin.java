@@ -38,21 +38,28 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
                 if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) { call.reject("Unable to load Play prices"); return; }
                 products.clear();
                 JSArray list = new JSArray();
+                JSArray diagnostics = new JSArray();
+                for (UnfetchedProduct missing : details.getUnfetchedProductList()) {
+                    diagnostics.put(missing.getProductId() + ": unavailable " + missing.getStatusCode());
+                }
                 for (ProductDetails p : details.getProductDetailsList()) {
                     products.put(p.getProductId(), p);
+                    if (p.getSubscriptionOfferDetails() == null) { diagnostics.put(p.getProductId() + ": no offers"); continue; }
                     for (ProductDetails.SubscriptionOfferDetails offer : p.getSubscriptionOfferDetails()) {
+                        diagnostics.put(p.getProductId() + ": plan=" + offer.getBasePlanId() + ", discount=" + (offer.getOfferId() != null) + ", phases=" + offer.getPricingPhases().getPricingPhaseList().size());
                         // Discount offers require separate server eligibility/configuration; never infer them from a code.
                         if (offer.getOfferId() != null || !offer.getBasePlanId().equals(p.getProductId().endsWith("monthly") ? "monthly" : "annual")) continue;
                         List<ProductDetails.PricingPhase> phases = offer.getPricingPhases().getPricingPhaseList();
                         if (phases.size() != 1 || phases.get(0).getRecurrenceMode() != ProductDetails.RecurrenceMode.INFINITE_RECURRING) continue;
                         ProductDetails.PricingPhase phase = phases.get(0);
                         String expected = p.getProductId().endsWith("monthly") ? "P1M" : "P1Y";
+                        diagnostics.put(p.getProductId() + ": period=" + phase.getBillingPeriod());
                         if (!expected.equals(phase.getBillingPeriod())) continue;
                         list.put(new JSObject().put("productId", p.getProductId()).put("basePlanId", offer.getBasePlanId())
                             .put("price", phase.getFormattedPrice()).put("offerToken", offer.getOfferToken()));
                     }
                 }
-                call.resolve(new JSObject().put("products", list));
+                call.resolve(new JSObject().put("products", list).put("diagnostics", diagnostics));
             });
         });
     }
