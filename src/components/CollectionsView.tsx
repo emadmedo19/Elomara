@@ -67,6 +67,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<ApartmentPaymentFilter>(initialPaymentFilter);
   const [monthFilter, setMonthFilter] = useState<string>('all');
+  const [unitPage, setUnitPage] = useState(0);
+  const unitsPerPage = 50;
 
   // Modals state
   const [isAddAptModalOpen, setIsAddAptModalOpen] = useState(false);
@@ -146,6 +148,11 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
 
     return matchesSearch && matchesStatus;
   }).sort((a, b) => a.unitNumber.localeCompare(b.unitNumber, 'ar', { numeric: true, sensitivity: 'base' }));
+
+  const totalUnitPages = Math.max(1, Math.ceil(filteredApartments.length / unitsPerPage));
+  const effectiveUnitPage = Math.min(unitPage, totalUnitPages - 1);
+  const visibleApartments = filteredApartments.slice(effectiveUnitPage * unitsPerPage, (effectiveUnitPage + 1) * unitsPerPage);
+  useEffect(() => { setUnitPage(0); }, [searchTerm, statusFilter, currentBuilding.id]);
 
   // Filter payments for payments table
   const filteredPayments = buildingPayments.filter((p) => {
@@ -488,8 +495,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
               <p>لا توجد {unitsLabel} مطابقة للبحث أو الفلتر المختار.</p>
             </div>
           ) : (
-            filteredApartments.map((apt) => {
-              const fin = calculateApartmentFinancials(apt, payments);
+            visibleApartments.map((apt) => {
+              const fin = financialsFor(apt);
               const paymentState = classifyApartmentPayment(fin);
               const isPaid = paymentState === 'paid';
               const isOverdue = fin.status === 'overdue';
@@ -518,6 +525,13 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                 </article>
               );
             })
+          )}
+          {filteredApartments.length > unitsPerPage && (
+            <nav aria-label={`صفحات ${unitsLabel}`} className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-2 text-xs">
+              <button type="button" disabled={effectiveUnitPage===0} onClick={()=>setUnitPage(page=>Math.max(0,page-1))} className="min-h-11 rounded-lg bg-slate-100 px-4 font-bold disabled:opacity-40">السابق</button>
+              <span>صفحة {effectiveUnitPage+1} من {totalUnitPages}</span>
+              <button type="button" disabled={effectiveUnitPage>=totalUnitPages-1} onClick={()=>setUnitPage(page=>Math.min(totalUnitPages-1,page+1))} className="min-h-11 rounded-lg bg-slate-100 px-4 font-bold disabled:opacity-40">التالي</button>
+            </nav>
           )}
         </div>
       )}
