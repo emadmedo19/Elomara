@@ -1,5 +1,5 @@
-name: Save Elomara compound pricing draft
-run-name: Save compound monthly draft in Egypt
+name: Save Elomara subscription pricing drafts
+run-name: Save subscription drafts in Egypt
 on:
   workflow_dispatch:
 
@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install 'google-auth==2.40.3' 'requests==2.32.5'
-      - name: Save and verify one inactive monthly plan
+      - name: Save and verify inactive subscription plans
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
@@ -32,10 +32,7 @@ jobs:
           from google.oauth2 import service_account
 
           package = "app.bunyan.residential"
-          product = "elomara_compound_monthly"
           root = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{package}"
-          url = f"{root}/subscriptions/{product}"
-          price = {"currencyCode": "EGP", "units": "249", "nanos": 990000000}
 
           try:
               credentials = service_account.Credentials.from_service_account_info(
@@ -59,11 +56,11 @@ jobs:
                   sys.exit("Google Play rejected the request.")
               return response.json()
 
-          def is_expected(plan):
+          def is_expected(plan, plan_id, period, expected_amount):
               regions = plan.get("regionalConfigs", [])
-              if plan.get("basePlanId") != "monthly" or plan.get("state") != "DRAFT":
+              if plan.get("basePlanId") != plan_id or plan.get("state") != "DRAFT":
                   return False
-              if plan.get("autoRenewingBasePlanType", {}).get("billingPeriodDuration") != "P1M":
+              if plan.get("autoRenewingBasePlanType", {}).get("billingPeriodDuration") != period:
                   return False
               if plan.get("otherRegionsConfig", {}).get("newSubscriberAvailability", False):
                   return False
@@ -76,16 +73,28 @@ jobs:
                   region.get("regionCode") == "EG"
                   and region.get("newSubscriberAvailability") is True
                   and actual.get("currencyCode") == "EGP"
-                  and amount == Decimal("249.99")
+                  and amount == expected_amount
               )
 
-          existing = call("GET", url)
-          plans = existing.get("basePlans", [])
-          if plans:
-              if len(plans) == 1 and is_expected(plans[0]):
-                  print("Existing draft verified: monthly, Egypt, 249.99 EGP, DRAFT.")
-                  sys.exit(0)
-              sys.exit("The subscription already has a different plan. No update attempted.")
+          targets = [
+              ("elomara_compound_monthly", "monthly", "P1M", Decimal("249.99")),
+              ("elomara_compound_annual", "annual", "P1Y", Decimal("1799.00")),
+              ("elomara_village_monthly", "monthly", "P1M", Decimal("349.99")),
+              ("elomara_village_annual", "annual", "P1Y", Decimal("2699.00")),
+          ]
+          pending = []
+          for product, plan_id, period, amount in targets:
+              url = f"{root}/subscriptions/{product}"
+              plans = call("GET", url).get("basePlans", [])
+              if not plans:
+                  pending.append((product, plan_id, period, amount))
+              elif len(plans) == 1 and is_expected(plans[0], plan_id, period, amount):
+                  print(f"Existing draft verified: {product}, Egypt, {amount} EGP, DRAFT.")
+              else:
+                  sys.exit(f"{product} already has a different plan. No update attempted.")
+
+          if not pending:
+              sys.exit(0)
 
           quote = call("POST", f"{root}/pricing:convertRegionPrices", json={
               "price": {"currencyCode": "EGP", "units": "219", "nanos": 300000000}
@@ -93,17 +102,26 @@ jobs:
           version = quote.get("regionVersion", {}).get("version")
           if not version:
               sys.exit("Google Play did not return a regions version. No update attempted.")
-          call("PATCH", url, params={"updateMask": "basePlans", "regionsVersion.version": version}, json={
-              "packageName": package,
-              "productId": product,
-              "basePlans": [{
-                  "basePlanId": "monthly",
-                  "autoRenewingBasePlanType": {"billingPeriodDuration": "P1M"},
-                  "regionalConfigs": [{"regionCode": "EG", "newSubscriberAvailability": True, "price": price}],
-              }],
-          })
-          verified = call("GET", url).get("basePlans", [])
-          if len(verified) != 1 or not is_expected(verified[0]):
-              sys.exit("Google Play returned an unexpected plan configuration. Verify it before use.")
-          print("Saved and verified: monthly, Egypt, 249.99 EGP, DRAFT.")
+
+          for product, plan_id, period, amount in pending:
+              url = f"{root}/subscriptions/{product}"
+              units = int(amount)
+              price = {
+                  "currencyCode": "EGP",
+                  "units": str(units),
+                  "nanos": int((amount - units) * 1000000000),
+              }
+              call("PATCH", url, params={"updateMask": "basePlans", "regionsVersion.version": version}, json={
+                  "packageName": package,
+                  "productId": product,
+                  "basePlans": [{
+                      "basePlanId": plan_id,
+                      "autoRenewingBasePlanType": {"billingPeriodDuration": period},
+                      "regionalConfigs": [{"regionCode": "EG", "newSubscriberAvailability": True, "price": price}],
+                  }],
+              })
+              verified = call("GET", url).get("basePlans", [])
+              if len(verified) != 1 or not is_expected(verified[0], plan_id, period, amount):
+                  sys.exit(f"Google Play returned an unexpected configuration for {product}.")
+              print(f"Saved and verified: {product}, Egypt, {amount} EGP, DRAFT.")
           PY
