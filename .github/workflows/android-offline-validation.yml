@@ -64,14 +64,12 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
-            set -euo pipefail
             adb root
             adb wait-for-device
             adb shell 'test "$(id -u)" = 0'
             adb shell 'iptables -I OUTPUT 1 ! -o lo -j REJECT && ip6tables -I OUTPUT 1 ! -o lo -j REJECT'
             adb shell 'iptables -C OUTPUT ! -o lo -j REJECT && ip6tables -C OUTPUT ! -o lo -j REJECT'
-            cd android
-            bash ./gradlew :app:connectedDebugAndroidTest
+            bash -c 'cd android && bash ./gradlew :app:connectedDebugAndroidTest'
       - name: Keep test reports only (never an APK)
         if: always()
         uses: actions/upload-artifact@v4
