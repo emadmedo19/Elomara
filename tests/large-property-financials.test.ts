@@ -43,7 +43,12 @@ assert.equal(summary.totalCollected, 365 * 12 * 100);
 assert.equal(summary.totalRemaining, 0);
 assert.equal(summary.totalCreditBalance, 365 * 11 * 100);
 assert.equal(summary.paidCount, 365);
+assert.equal(summary.outstandingCount, 0);
 assert.equal(summary.collectionRate, 100);
+// A different monthly ledger state must count unpaid villas accurately.
+const onlyFirstVilla = calculateBuildingFinancials(buildingId, apartments, payments.filter(p => p.apartmentId === 'villa-1'));
+assert.equal(onlyFirstVilla.outstandingCount, 364);
+assert.equal(onlyFirstVilla.totalCollected, 1200);
 
 // Verify the grouped-ledger implementation matches direct per-unit accounting.
 const reference = apartments.map(a => calculateApartmentFinancials(a, payments));
