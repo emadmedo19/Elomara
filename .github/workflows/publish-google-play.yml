@@ -156,7 +156,7 @@ jobs:
               if uploaded.get("sha256","").lower()!=hashlib.sha256(data).hexdigest():
                   raise RuntimeError("Uploaded AAB digest does not match.")
               print("Bundle uploaded and SHA256 verified. Version code:",code,flush=True)
-              release={"name":"Elomara "+str(code),"versionCodes":[str(code)],"status":"completed","releaseNotes":[{"language":"ar","text":"دعم إدارة العمارات والكومباوندات والقرى، وباقات اشتراك مناسبة لكل نوع عقار، وتحسين عرض بيانات العقار والاشتراكات."}]}
+              release={"name":"Elomara "+str(code),"versionCodes":[str(code)],"status":"completed","releaseNotes":[{"language":"ar","text":"زر الرجوع يقفل النافذة المفتوحة أو يرجع للصفحة السابقة. من الرئيسية، يطلعك لشاشة الموبايل وحسابك يفضل مسجّل دخول."}]}
               call("PUT",base+"/tracks/production",json={"track":"production","releases":[release]})
               call("POST",base+":validate")
               call("POST",base+":commit",params={"changesInReviewBehavior":"ERROR_IF_IN_REVIEW"})
