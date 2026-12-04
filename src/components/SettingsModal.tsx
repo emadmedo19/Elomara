@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useEffect, useState } from 'react';
 import { MAX_PAYMENT_ACCOUNTS, type PaymentAccount } from '../services/paymentAccounts';
 import { AppSettings, Building } from '../types';
@@ -57,6 +58,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const [saveSuccess, setSaveSuccess] = useState(false);
 
+  useAndroidBackLayer(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleSave = async (e: React.FormEvent) => {

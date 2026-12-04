@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useCallback, useId, useRef } from 'react';
 import type { PropertyKind } from '../types';
 import { playProductId } from '../services/playPlans';
@@ -176,7 +177,9 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
   const trialDays = Math.max(0, subscription?.days_remaining ?? 0);
   const trialProgress = Math.min(14, trialDays) / 14;
   const canPurchase = billing.ready && !billing.busy && subscription?.status !== 'active';
-  return <SettingsPage tourTarget="more-page" title={ownerOpen ? "إدارة اشتراكات المنصة" : showPlans ? "الاشتراك والباقات" : "المزيد"} onBack={ownerOpen ? () => setOwnerOpen(false) : showPlans ? () => setShowPlans(false) : onBack} subpage={ownerOpen || showPlans}>{!ownerOpen && !showPlans && <div className="px-4 pb-3"><TourHelpButton /></div>}{!ownerOpen && !showPlans && <div className="space-y-4">
+  const back = ownerOpen ? () => setOwnerOpen(false) : showPlans ? () => setShowPlans(false) : onBack;
+  useAndroidBackLayer(ownerOpen || showPlans, back);
+  return <SettingsPage tourTarget="more-page" title={ownerOpen ? "إدارة اشتراكات المنصة" : showPlans ? "الاشتراك والباقات" : "المزيد"} onBack={back} subpage={ownerOpen || showPlans}>{!ownerOpen && !showPlans && <div className="px-4 pb-3"><TourHelpButton /></div>}{!ownerOpen && !showPlans && <div className="space-y-4">
     {[
       { title: 'الحسابات والتقارير', ids: ['exceptional','reports'] },
       { title: 'خدمات السكان', ids: ['services','polls','maintenance','bookings','announcements','building'] },

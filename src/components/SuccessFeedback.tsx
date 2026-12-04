@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -27,6 +28,7 @@ export function useSuccessFeedback() {
     } catch { /* The visual confirmation works even when audio is unavailable. */ }
   }, []);
   const dismiss = useCallback(() => { clearTimeout(timer.current); setConfirmation(null); }, []);
+  useAndroidBackLayer(Boolean(confirmation), dismiss);
   const show = useCallback((value: Confirmation) => {
     if (!mounted.current) return;
     clearTimeout(timer.current);

@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -79,6 +80,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   useBodyScrollLock(isOpen);
 
+  useAndroidBackLayer(isOpen, () => { if (!saving) onClose(); });
   if (!isOpen) return null;
 
   const currentApt = apartments.find((a) => a.id === apartmentId);

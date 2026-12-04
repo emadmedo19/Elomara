@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -61,6 +62,7 @@ export const ApartmentFormModal: React.FC<ApartmentFormModalProps> = ({
 
   useBodyScrollLock(isOpen);
 
+  useAndroidBackLayer(isOpen, onClose);
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {

@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import { propertyLabels as dynamicPropertyLabels, unitLabels as dynamicUnitLabels } from '../services/propertyLabels';
 import {BuildingSetupWizard} from './BuildingSetupWizard';
 import React, { useEffect, useState } from 'react';
@@ -124,6 +125,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
     return()=>{active=false};
   },[isOpen,isNewBuilding,currentBuilding.id,financeReload]);
 
+  useAndroidBackLayer(isOpen, () => { if (!saving) onClose(); });
   if(!isOpen)return null;
 
   const savedBase=financialSnapshot?baseOpeningBalance(financialSnapshot):0;

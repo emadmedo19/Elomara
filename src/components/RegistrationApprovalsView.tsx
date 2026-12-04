@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Copy, RefreshCw, ShieldCheck, Trash2, Save, Users, Search, X } from 'lucide-react';
@@ -76,6 +77,7 @@ export const RegistrationApprovalsView: React.FC<{ apartments: Apartment[] }> = 
     finally { if(scope.current===buildingId)setLoading(false); }
   },[buildingId]);
   useEffect(()=>{setSearchQuery('');setRows([]);setMembers([]);setChosen({});setLabels({});setMemberLabels({});setMemberRoles({});setRoleChange(null);setRemoving(null);void load();},[load]);
+  useAndroidBackLayer(Boolean(removing), () => { if (!busyRef.current) setRemoving(null); });
   useEffect(()=>{
     if(!removing)return;
     const overflow=document.body.style.overflow;document.body.style.overflow='hidden';

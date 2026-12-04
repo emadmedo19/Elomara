@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import { ServiceRequestActions } from './ServiceRequestActions';
 import { PollsView } from './PollsView';
 import React, { useState } from 'react';
@@ -63,6 +64,8 @@ export const ResidentView: React.FC<ResidentViewProps> = ({
 
 
 
+  useAndroidBackLayer(isTicketModalOpen, () => setIsTicketModalOpen(false));
+  useAndroidBackLayer(isBookingModalOpen, () => setIsBookingModalOpen(false));
   const [requestBusy, setRequestBusy] = useState(false);
   const [requestError, setRequestError] = useState('');
   const handleCreateTicket = async (e: React.FormEvent) => {

@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, {useCallback,useEffect,useState} from 'react';
 import {supabase} from '../lib/supabase';
 
@@ -29,6 +30,7 @@ export function useBuildingReadOnly(buildingId?:string){
  return {expired,status,notice,setNotice,blockActions,blockSubmit,refresh};
 }
 export function SubscriptionReadOnlyNotice({isAdmin,onClose,onRenew}:{isAdmin:boolean;onClose:()=>void;onRenew?:()=>void}){
+ useAndroidBackLayer(true, onClose);
  return <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/65 p-4" dir="rtl" role="alertdialog" aria-modal="true" aria-label="انتهت الفترة التجريبية">
   <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl">
    <h2 className="mb-3 text-xl font-black text-rose-700">انتهت الفترة التجريبية</h2>

@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import {requestPaymentReceipt} from '../services/paymentReceipts';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -91,6 +92,7 @@ export function NotificationBell({ onNavigate }: { onNavigate: (page: string) =>
       if (channel) void supabase.removeChannel(channel);
     };
   },[refresh,refreshCount,userId,buildingId]);
+  useAndroidBackLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const previous = document.body.style.overflow; document.body.style.overflow='hidden';

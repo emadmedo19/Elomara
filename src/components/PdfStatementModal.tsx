@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import {calculateReport,type ReportSelection} from '../services/reportAccounting';
 import { HistoricalOpeningSummary } from './HistoricalOpeningSummary';
 import React, { useState } from 'react';
@@ -64,6 +65,7 @@ export const PdfStatementModal: React.FC<PdfStatementModalProps> = ({
     }
   };
 
+  useAndroidBackLayer(true, onClose);
   return (
     <div className="fixed inset-0 z-50 bg-[#0f2537]/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl w-full max-w-5xl p-4 sm:p-8 shadow-2xl border border-slate-300 my-auto text-slate-800 animate-in fade-in zoom-in-95 print:w-full print:max-w-none print:p-0 print:border-none print:shadow-none print:m-0">

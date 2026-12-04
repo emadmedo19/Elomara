@@ -1,3 +1,4 @@
+import { leaveAndroidApp, useAndroidBack } from '../hooks/useAndroidBack';
 import {requestPaymentReceipt} from '../services/paymentReceipts';
 import { useBuildingReadOnly, SubscriptionReadOnlyNotice } from './SubscriptionReadOnlyNotice';
 import { MemberPaymentMethods } from './MemberPaymentMethods';
@@ -63,6 +64,11 @@ export const ResidentPortal: React.FC = () => {
   const [bookings, setBookings] = useState<any[]>([]);
   const [financialReport, setFinancialReport] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<ResidentTab>('home');
+  useAndroidBack(true, () => {
+    if (activeTab === 'home') leaveAndroidApp();
+    else if (window.history.state?.residentPage === activeTab) window.history.back();
+    else setActiveTab('home');
+  });
   useLayoutEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [activeTab]);
   const navigateSettings = (tab: ResidentTab) => {
     if (tab === activeTab) return;

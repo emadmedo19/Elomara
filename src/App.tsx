@@ -5,6 +5,7 @@ import { useBuildingReadOnly, SubscriptionReadOnlyNotice } from './components/Su
 import { IntroWindowLights } from './components/IntroWindowLights';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
+import { leaveAndroidApp, useAndroidBack } from './hooks/useAndroidBack';
 import { 
   Building, UserRole, Apartment, Payment, Expense, MaintenanceTicket, 
   FacilityBooking, Announcement, AppSettings, PaymentStatus, PaymentAuditLog 
@@ -575,7 +576,18 @@ function AppContent() {
     }
   };
 
-  // 6. Android Hardware Back Button & Browser History Handling
+  useAndroidBack(Boolean(user && isAdmin && !isPasswordRecovery), () => {
+    if (currentTab === 'dashboard') leaveAndroidApp();
+    else if (window.history.state?.managerPreviousTab) window.history.back();
+    else {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tab');
+      window.history.replaceState(null, '', url);
+      setCurrentTabState('dashboard');
+    }
+  });
+
+  // 6. Browser History Handling
   useEffect(() => {
     const handlePopState = () => {
       if (document.querySelector('[data-notification-dialog], [data-remove-member-dialog], [data-delete-exceptional-dialog]')) return;

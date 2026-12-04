@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Wallet, Plus, Bell, RefreshCw, Trash2, X } from 'lucide-react';
@@ -35,6 +36,7 @@ export const ExceptionalCollectionsView: React.FC<Props> = ({ buildingId, apartm
     if (window.history.state?.exceptionalDelete) window.history.back();
     else setDeletingItem(null);
   };
+  useAndroidBackLayer(Boolean(deletingItem), closeDelete);
   const openDelete = (item: CollectionRow) => {
     setConfirmation(''); setDeleteError(''); setDeletingItem(item);
     window.history.pushState({ ...window.history.state, exceptionalDelete: true }, '', window.location.href);

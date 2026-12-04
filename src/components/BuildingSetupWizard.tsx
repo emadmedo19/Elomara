@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, {useEffect, useRef, useState} from 'react';
 import type {PropertyKind} from '../types';
 import {useAuth} from '../context/AuthContext';
@@ -75,6 +76,7 @@ export function BuildingSetupWizard({buildingId,onDone,onCancel}:Props){
   }catch(failure){if(failure&&typeof failure==='object'&&'httpStatus' in failure&&[400,403,404,409].includes(Number(failure.httpStatus))){pendingPayload.current=null;requestId.current=crypto.randomUUID();}setError(failure instanceof Error?failure.message:'تعذر تأكيد الحفظ. أعد المحاولة بنفس البيانات.');}
   finally{release();setBusy(false);}
  };
+ useAndroidBackLayer(true, () => { if (!busy) onCancel(); });
  const frozen=busy||!!pendingPayload.current;
  const visibleUnits=units.slice(unitPage*20,unitPage*20+20);
  const pageControls=units.length>20?<div className="flex items-center justify-between gap-2 text-xs"><button type="button" disabled={unitPage===0} onClick={()=>setUnitPage(v=>v-1)} className="min-h-11 px-2 text-teal-800 disabled:opacity-40">الشقق السابقة</button><span>شقق {unitPage*20+1}–{Math.min(units.length,unitPage*20+20)} من {units.length}</span><button type="button" disabled={(unitPage+1)*20>=units.length} onClick={()=>setUnitPage(v=>v+1)} className="min-h-11 px-2 text-teal-800 disabled:opacity-40">الشقق التالية</button></div>:null;

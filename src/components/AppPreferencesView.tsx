@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import { BrandLogo } from './BrandLogo';
 import { MarketingPreferenceSettings } from './MarketingConsent';
 import React, { useEffect, useState } from 'react';
@@ -18,6 +19,7 @@ export function AppPreferencesView({ onBack, onSignOut }: { onBack: () => void; 
     window.addEventListener('popstate', back, true);
     return () => window.removeEventListener('popstate', back, true);
   }, [page]);
+  useAndroidBackLayer(page !== 'list', () => window.history.back());
   const choose = (next: typeof preferences) => {
     if (!saveDevicePreferences(next)) { setNotice('تعذر حفظ تفضيلات العرض على الجهاز. حاول مرة أخرى.'); return; }
     setPreferences(next); setNotice('تم حفظ تفضيلات العرض على هذا الجهاز.');

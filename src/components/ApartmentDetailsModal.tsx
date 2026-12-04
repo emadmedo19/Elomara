@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import {requestPaymentReceipt} from '../services/paymentReceipts';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import React, { useLayoutEffect, useRef, useState } from 'react';
@@ -56,6 +57,12 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
   }, [isOpen, apartment?.id]);
   useBodyScrollLock(isOpen && Boolean(apartment));
 
+  useAndroidBackLayer(isOpen && Boolean(apartment), () => {
+    if (paymentToDelete) {
+      if (!deletingPayment) setPaymentToDelete(null);
+    } else if (isDeletingApartment) setIsDeletingApartment(false);
+    else onClose();
+  });
   if (!isOpen || !apartment) return null;
 
   const isManager = role === 'manager';

@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -7,6 +8,7 @@ export function DestructiveActionDialog({ title, busy, onClose, children }: {
 }) {
   const dialog = useRef<HTMLDivElement>(null);
   const state = useRef({ busy, onClose }); state.current = { busy, onClose };
+  useAndroidBackLayer(true, () => { if (!busy) window.history.back(); });
   useEffect(() => {
     const overflow = document.body.style.overflow;
     const previousFocus = document.activeElement as HTMLElement | null;

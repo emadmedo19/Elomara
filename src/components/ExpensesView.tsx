@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import { propertyLabels, recognizedPropertyKind } from '../services/propertyLabels';
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -86,6 +87,8 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
     onOpenAddModal();
   };
 
+  useAndroidBackLayer(isOpenAddModal, () => { if (!saving) handleCloseModal(); });
+  useAndroidBackLayer(Boolean(expenseToDelete), () => { if (!saving) setExpenseToDelete(null); });
   const handleCloseModal = () => {
     scanRevision.current += 1;
     setIsScanningReceipt(false);

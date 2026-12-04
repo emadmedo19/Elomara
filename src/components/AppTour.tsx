@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Building2, Check, Eye, List, Play, Users, X } from 'lucide-react';
@@ -63,6 +64,7 @@ export function AppTour({mode,onNavigate,currentPage}:{mode:TourMode;onNavigate?
     if(cleaned&&originalPage.current)navigation.current?.(originalPage.current);
   };
   const closeRef=useRef(close);closeRef.current=close;
+  useAndroidBackLayer(open, close);
   const move=(next:number) => {
     if(owned.current?.kind!==steps[next]?.dialog&&!closeOwned()){setStatus('dirty');return;}
     setMenu(null);setStatus('loading');setIndex(next);

@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import {requestPaymentReceipt} from '../services/paymentReceipts';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -83,6 +84,8 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
   // Confirm delete states
   const [apartmentToDelete, setApartmentToDelete] = useState<Apartment | null>(null);
   const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
+  useAndroidBackLayer(Boolean(apartmentToDelete), () => setApartmentToDelete(null));
+  useAndroidBackLayer(Boolean(paymentToDelete), () => { if (!deletingPayment) setPaymentToDelete(null); });
   useBodyScrollLock(paymentToDelete !== null);
 
   // Filter apartments by current building

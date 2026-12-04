@@ -1,3 +1,4 @@
+import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {Printer} from '@capgo/capacitor-printer';
@@ -32,6 +33,7 @@ export function PaymentReceiptCenter(){
  },[view,scope]);
  const visible=!!view&&view.scope===scope&&!!user&&userProfile?.status==='active';
  const close=()=>{if(busy.current)return;if(window.history.state?.paymentReceipt===scope)window.history.back();else setView(null);};
+ useAndroidBackLayer(visible, close);
  useEffect(()=>{if(!visible)return;const previous=document.body.style.overflow;const focus=document.activeElement as HTMLElement|null;document.body.style.overflow='hidden';
   if(window.history.state?.paymentReceipt!==scope)window.history.pushState({...window.history.state,paymentReceipt:scope},'',window.location.href);
   dialog.current?.querySelector<HTMLButtonElement>('button')?.focus();
