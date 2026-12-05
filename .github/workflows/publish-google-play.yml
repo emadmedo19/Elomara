@@ -76,7 +76,7 @@ jobs:
           node --test tests/neonClient.test.mjs tests/otaUpdates.test.mjs tests/playUpdates.test.mjs tests/paymentTotals.test.mjs
           npm run lint
           npm run build
-          node -e "const r=require('./dist/elomara-runtime.json');if(r.backend!=='neon'||r.buildId!==process.env.RELEASE_SOURCE_SHA)throw Error('Incorrect embedded release identity')"
+          node -e "const r=require('./dist/elomara-runtime.json');if(r.backend!=='neon'||r.playOnly!==true||r.buildId!==process.env.RELEASE_SOURCE_SHA)throw Error('Incorrect embedded release identity')"
           npx cap sync android
       - name: Restore the original upload signing key
         env:
@@ -98,7 +98,7 @@ jobs:
           BUNDLE=android/app/build/outputs/bundle/release/app-release.aab
           jarsigner -verify "$BUNDLE"
           unzip -p "$BUNDLE" base/assets/public/elomara-runtime.json > "$RUNNER_TEMP/play-runtime.json"
-          node -e "const r=require(process.env.RUNNER_TEMP+'/play-runtime.json');if(r.backend!=='neon'||r.buildId!==process.env.RELEASE_SOURCE_SHA)throw Error('Packaged release mismatch');console.log('Embedded Play release identity verified:',r.buildId)"
+          node -e "const r=require(process.env.RUNNER_TEMP+'/play-runtime.json');if(r.backend!=='neon'||r.playOnly!==true||r.buildId!==process.env.RELEASE_SOURCE_SHA)throw Error('Packaged release mismatch');console.log('Embedded Play release identity verified:',r.buildId)"
           mkdir -p release-play
           cp "$BUNDLE" release-play/Elomara.aab
           (cd release-play && sha256sum Elomara.aab > SHA256SUMS.txt)

@@ -33,6 +33,16 @@ if(['review-manager','payment-filter-manager','historical-manager'].includes(sce
  state.apartments=Array.from({length:14},(_,i)=>({id:'apt-'+(i+1),building_id:'new-building',unit_number:String(i+1),floor:Math.floor(i/4)+1,resident_name:'ساكن '+(i+1),resident_phone:'',is_owner:true,monthly_fee:1000,payment_status:'pending',overdue_months:i===0?3:0,paid_amount:0,credit_balance:0}));
  state.entities={payments:[],expenses:[],financial_audit_log:[],maintenance_tickets:[{id:'ticket',building_id:'new-building',apartment_id:'apt-1',unit_number:'1',resident_name:'ساكن 1',title:'عطل المصعد',description:'بلاغ اختبار',category:'مصاعد',urgency:'عاجل',status:'جديد',created_at:new Date().toISOString()}],facility_bookings:[{id:'booking',building_id:'new-building',apartment_id:'apt-1',unit_number:'1',resident_name:'ساكن 1',facility:'الروف',booking_date:'2026-11-20',time_slot:'5-7',status:'قيد المراجعة'}]};
 }
+if(new URLSearchParams(location.search).has('announcement-images')) {
+ const buildingId=residentFixture?'resident-building':'new-building';
+ const image='data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+ state.entities??={};
+ state.entities.announcements=[
+   {id:'image-a',building_id:buildingId,title:'إعلان مصور',content:'تجربة تحميل الصور',created_at:'2026-12-01',image_url:image,image_version:'v1'},
+   {id:'text-only',building_id:buildingId,title:'إعلان نصي',content:'نص',created_at:'2026-11-01',image_url:null,image_version:null},
+   {id:'other-building',building_id:'another-property',title:'إعلان خاص',image_url:image,image_version:'v1'},
+ ];
+}
 if(scenario==='historical-manager') {
  const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Africa/Cairo'}));
  const month=(offset)=>new Date(Date.UTC(now.getFullYear(),now.getMonth()+offset,1)).toISOString().slice(0,10);
@@ -67,10 +77,14 @@ if(scenario==='payment-filter-manager') {
 }
 function applyUnifiedFinance(b,f){if(!f)return;const oldApplied=Number(b.historical_adjustment_applied||0);const oldBase=b.opening_balance==null?null:Number(b.opening_balance)-oldApplied;const baseDelta=oldBase===null?(f.openingAlreadyIncluded?0:f.baseOpening):f.baseOpening-oldBase;const wanted=Number(b.historical_monthly_collections_total||0)+f.exceptional-f.expenses;Object.assign(b,{balance:b.balance+baseDelta+wanted-oldApplied,opening_balance:f.baseOpening+wanted,reserve_fund:f.reserve,historical_adjustment_applied:wanted,historical_expenses_total:f.expenses,historical_exceptional_collections_total:f.exceptional,collection_start_month:f.startMonth?f.startMonth+'-01':null});}
 const row=(pending=false,id='manager')=>({id,full_name:'Fixture',role:residentFixture?'tenant':pending||state.forcePending?'pending':'building_admin',approved:!(pending||state.forcePending),building_id:residentFixture?'resident-building':state.created&&!pending?'new-building':null,apartment_id:residentFixture?'resident-apartment':null,disabled_at:null,updated_at:'2026-11-10'});
-function query(table,authoritative=false){let single=false,filters={},excluded={},inserting=null,updating=null,deleting=false,conflictKeys=[];const q={upsert(value,{onConflict}){inserting=value;conflictKeys=onConflict.split(',');return q},update(value){updating=value;return q},delete(){deleting=true;return q},insert(value){inserting=value;return q},select(){return q},eq(k,v){filters[k]=v;return q},neq(k,v){excluded[k]=v;return q},in(){return q},order(){return q},is(){return q},limit(){return q},abortSignal(){return q},maybeSingle(){single=true;return q},single(){single=true;return q},then(resolve,reject){let result;
+function query(table,authoritative=false){let single=false,filters={},excluded={},memberships={},inserting=null,updating=null,deleting=false,conflictKeys=[],selected='';const q={upsert(value,{onConflict}){inserting=value;conflictKeys=onConflict.split(',');return q},update(value){updating=value;return q},delete(){deleting=true;return q},insert(value){inserting=value;return q},select(columns){selected=columns;return q},eq(k,v){filters[k]=v;return q},neq(k,v){excluded[k]=v;return q},in(k,values){if(table==='announcements')memberships[k]=values;return q},order(){return q},is(){return q},limit(){return q},abortSignal(){return q},maybeSingle(){single=true;return q},single(){single=true;return q},then(resolve,reject){let result;
+if(table==='announcements'&&selected==='image_url'){
+ (state.imageRequests??=[]).push({...filters});
+}
+
 if(state.entities && table in state.entities){
  if(state.failReads?.includes(table))return Promise.resolve({data:null,error:{message:'Offline fixture'}}).then(resolve,reject);
- let rows=state.entities[table].filter(row=>Object.entries(filters).every(([k,v])=>row[k]===v)&&Object.entries(excluded).every(([k,v])=>row[k]!==v));
+ let rows=state.entities[table].filter(row=>Object.entries(filters).every(([k,v])=>row[k]===v)&&Object.entries(excluded).every(([k,v])=>row[k]!==v)&&Object.entries(memberships).every(([k,values])=>values.includes(row[k])));
  if(inserting){const existing=conflictKeys.length&&state.entities[table].find(row=>conflictKeys.every(key=>row[key]===inserting[key]));const row=existing?Object.assign(existing,inserting):{...inserting,id:'insert-'+Date.now(),created_at:new Date().toISOString()};if(!existing)state.entities[table].push(row);rows=[row];}
  if(updating){rows.forEach(row=>Object.assign(row,updating));}
  if(deleting){state.entities[table]=state.entities[table].filter(row=>!rows.includes(row));}

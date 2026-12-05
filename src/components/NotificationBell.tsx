@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { createPortal } from 'react-dom';
 import { Bell, X, CheckCheck, RefreshCw, Megaphone, Wrench, Wallet, CalendarDays, UserCheck, BarChart3, Settings, Download } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { isNeonBackend } from '../lib/neon';
 import { supabase } from '../lib/supabase';
 import { applyOtaUpdate, getOtaSnapshot, subscribeToOta } from '../services/otaUpdates';
 import { checkPlayUpdate, getPlayUpdateSnapshot, initializePlayUpdates, markPlayUpdateRead, openPlayUpdate, subscribeToPlayUpdate } from '../services/playUpdates';
@@ -63,13 +64,14 @@ export function NotificationBell({ onNavigate }: { onNavigate: (page: string) =>
       if (!isAdmin) query = query.neq('category', 'building_join_requests');
       const { count, error: countError } = await query;
       if (countError || scopeRef.current !== scope || version !== request.current) return;
-      setInbox(current => current.scope === scope ? { ...current, count: count || 0 } : current);
+      setInbox(current => ({ scope, rows: current.scope === scope ? current.rows : [], count: count || 0 }));
     } catch { /* The next foreground/open refresh will recover the badge. */ }
   }, [userId, buildingId, scope, isAdmin]);
   useEffect(() => { setOpen(false); setError(''); setFilter('all'); setSaving(false); },[scope]);
   useEffect(() => {
-    void refresh();
-    const update = () => { if (document.visibilityState !== 'hidden') void refresh(); };
+    const update = () => {
+      if (document.visibilityState !== 'hidden') periodic();
+    };
     const show = () => { setOpen(true); void refresh(); };
     // Keep live push, the inbox change channel, opening, and resume immediate.
     // The slower fallback avoids reloading all 80 rows while the bell is closed.
@@ -78,16 +80,24 @@ export function NotificationBell({ onNavigate }: { onNavigate: (page: string) =>
       if (openRef.current) void refresh();
       else void refreshCount();
     };
+    update();
+    // Foreground events may arrive together from the WebView.
+    let lastForeground = 0;
+    const onForeground = () => {
+      if (document.visibilityState === 'hidden' || Date.now() - lastForeground < 1000) return;
+      lastForeground = Date.now();
+      update();
+    };
     const interval = window.setInterval(periodic,360000);
-    window.addEventListener('focus',update);
-    document.addEventListener('visibilitychange',update);
+    window.addEventListener('focus',onForeground);
+    document.addEventListener('visibilitychange',onForeground);
     window.addEventListener('elomara-notifications-refresh',update);
     window.addEventListener('elomara-open-notifications',show);
-    const channel = userId && buildingId ? supabase.channel(`inbox-${userId}-${buildingId}`).on('postgres_changes',{event:'*',schema:'public',table:'app_notifications',filter:`recipient_id=eq.${userId}`},update).subscribe() : null;
+    const channel = !isNeonBackend && userId && buildingId ? supabase.channel(`inbox-${userId}-${buildingId}`).on('postgres_changes',{event:'*',schema:'public',table:'app_notifications',filter:`recipient_id=eq.${userId}`},update).subscribe() : null;
     return () => {
       ++request.current;
       window.clearInterval(interval);
-      window.removeEventListener('focus',update); document.removeEventListener('visibilitychange',update);
+      window.removeEventListener('focus',onForeground); document.removeEventListener('visibilitychange',onForeground);
       window.removeEventListener('elomara-notifications-refresh',update); window.removeEventListener('elomara-open-notifications',show);
       if (channel) void supabase.removeChannel(channel);
     };

@@ -129,6 +129,32 @@ function AppContent() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [settings, setSettings] = useState<AppSettings>({ customGeminiApiKey: '', backendUrl: '' });
 
+  const loadManagerApartments = async (buildingIds: string[], signal?: AbortSignal) => {
+    const pageSize = 500;
+    const selectPage = () => supabase.from('apartments')
+      .select('id,building_id,unit_number,floor,resident_name,resident_phone,is_owner,monthly_fee,payment_status,overdue_months,last_payment_date,paid_amount,credit_balance')
+      .in('building_id', buildingIds);
+    if (!isNeonBackend) {
+      const query = selectPage();
+      const { data, error } = await (signal ? query.abortSignal(signal) : query);
+      if (error) throw error;
+      return data || [];
+    }
+    const apartments = [];
+    let after: string | undefined;
+    for (;;) {
+      let query = selectPage().order('id').limit(pageSize);
+      if (after) query = query.gt('id', after);
+      if (signal) query = query.abortSignal(signal);
+      const { data, error } = await query;
+      if (error) throw error;
+      const page = data || [];
+      apartments.push(...page);
+      if (page.length < pageSize) return apartments;
+      after = page[page.length - 1].id;
+    }
+  };
+
   const loadSharedWorkflows = async (buildingIds: string[]) => {
     if (!buildingIds.length) { setBookings([]); setAuditLogs([]); return; }
     const scope = managerScopeRef.current;
@@ -224,11 +250,8 @@ function AppContent() {
           setBuildings(rows); setCurrentBuildingIdState(rows[0]?.id || '');
           if (rows.length) {
             await loadSharedWorkflows(rows.map(b => b.id));
-            const { data: apartmentRows, error: apartmentError } = await supabase.from('apartments')
-              .select('id,building_id,unit_number,floor,resident_name,resident_phone,is_owner,monthly_fee,payment_status,overdue_months,last_payment_date,paid_amount,credit_balance')
-              .in('building_id', rows.map(b => b.id)).abortSignal(requestController.signal);
+            const apartmentRows = await loadManagerApartments(rows.map(b => b.id), requestController.signal);
             if (cancelled || timedOut) return;
-            if (apartmentError) throw apartmentError;
             setApartments((apartmentRows || []).map((r: any) => ({
               id:r.id, buildingId:r.building_id, unitNumber:r.unit_number, floor:r.floor,
               residentName:r.resident_name, residentPhone:r.resident_phone, isOwner:r.is_owner,
@@ -329,25 +352,6 @@ function AppContent() {
       void nativeListener.then(listener => listener?.remove());
     };
   }, [managerScope, managerLoad]);
-
-  // Legacy Base64 announcement images must not block loading the entire building.
-  // Load each image separately after the dashboard becomes usable; keep database records intact.
-  useEffect(() => {
-    if (managerLoad.status !== 'ready' || !managerScope || !announcements.length) return;
-    let cancelled = false;
-    const missing = announcements.filter(item => !item.imageUrl);
-    if (!missing.length) return;
-    void (async () => {
-      for (const item of missing) {
-        if (cancelled) break;
-        const { data, error } = await supabase.from('announcements').select('image_url').eq('id', item.id).maybeSingle();
-        if (cancelled) break;
-        if (error) { console.warn('Announcement image could not load', item.id, error); continue; }
-        if (data?.image_url) setAnnouncements(rows => rows.map(row => row.id === item.id ? { ...row, imageUrl: data.image_url } : row));
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [managerLoad.status, managerScope, announcements.length]);
 
   // 3. Navigation State (Defaults directly to 'dashboard')
   const [currentTab, setCurrentTabState] = useState<string>(() => typeof window === 'undefined' ? 'dashboard' : tabFromLocation());
@@ -481,11 +485,7 @@ function AppContent() {
       let refreshedApartments: Apartment[] = [];
       let refreshedPayments: Payment[] = [];
       if (refreshedBuildings.length) {
-        const { data: apartmentRows, error: apartmentError } = await supabase
-          .from('apartments')
-          .select('id,building_id,unit_number,floor,resident_name,resident_phone,is_owner,monthly_fee,payment_status,overdue_months,last_payment_date,paid_amount,credit_balance')
-          .in('building_id', refreshedBuildings.map(b => b.id));
-        if (apartmentError) throw apartmentError;
+        const apartmentRows = await loadManagerApartments(refreshedBuildings.map(b => b.id));
         refreshedApartments = (apartmentRows || []).map((r: any) => ({
           id:r.id, buildingId:r.building_id, unitNumber:r.unit_number, floor:r.floor,
           residentName:r.resident_name, residentPhone:r.resident_phone, isOwner:r.is_owner,
@@ -1291,14 +1291,14 @@ function AppContent() {
       image_url: newAnn.imageUrl || null,
       pinned: newAnn.pinned,
       created_by: user.id,
-    }).select('id,building_id,title,content,announcement_type,image_url,pinned,created_at').single();
+    }).select('id,building_id,title,content,announcement_type,pinned,created_at').single();
     if (error || !data) {
       showToast('تعذر نشر الإعلان: ' + (error?.message || 'لم يتم تأكيد الحفظ'), 'error');
       return false;
     }
     const savedAnnouncement: Announcement = {
       id:data.id, buildingId:data.building_id, title:data.title, content:data.content,
-      type:data.announcement_type, imageUrl:data.image_url || undefined, pinned:data.pinned,
+      type:data.announcement_type, pinned:data.pinned,
       date:data.created_at,
     };
     setAnnouncements(rows => [savedAnnouncement, ...rows]);
@@ -1467,7 +1467,7 @@ function AppContent() {
   }
 
   if (!isAdmin) {
-    if (userProfile?.status === 'active' && (userProfile.role === 'tenant' || userProfile.role === 'owner')) return <ResidentPortal />;
+    if (userProfile?.status === 'active' && (userProfile.role === 'tenant' || userProfile.role === 'owner')) return <ResidentPortal key={JSON.stringify([user.id, userProfile.buildingId, userProfile.apartmentId])} />;
     return <LoginView />;
   }
   if (isDataLoading) {

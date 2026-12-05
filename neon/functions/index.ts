@@ -21,6 +21,10 @@ const handlers: Record<string, (request: Request) => Promise<Response>> = {
   'send-exceptional-collection-push': exceptional, 'gemini-chat': geminiChat,
   'generate-announcement-image': generateAnnouncementImage,
 };
+const cairoHour = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Cairo', hour: '2-digit', hourCycle: 'h23',
+});
+
 const schedules: Record<string, { name: string; handler: (request: Request) => Promise<Response> }> = {
   '/cron/play-billing': { name: 'elomara-play-billing', handler: reconcilePlay },
   // Side-effect-free probe for verifying that the platform strips forged headers.
@@ -28,13 +32,16 @@ const schedules: Record<string, { name: string; handler: (request: Request) => P
   '/cron/overdue': { name: 'elomara-overdue', handler: overdue },
   '/cron/mobile': { name: 'elomara-mobile', handler: deliver },
   '/cron/engagement': { name: 'elomara-engagement', handler: async (request: Request) => {
-    const [engagement, reminders] = await Promise.all([
-      createBackendClient().rpc('schedule_daily_engagement'),
-      overdue(),
-    ]);
+    // The UTC trigger covers both Cairo offsets. Avoid a database round trip
+    // for the three hours reserved for the other season; SQL still owns the
+    // exact minute window and deduplication when the slot is active.
+    const engagement = ['10', '16', '20'].includes(cairoHour.format(new Date()))
+      ? createBackendClient().rpc('schedule_daily_engagement')
+      : Promise.resolve({ error: null });
+    const [engagementResult, reminders] = await Promise.all([engagement, overdue()]);
     // Both schedulers use the same delivery queue and periodic retry worker.
     const push = await deliver(request);
-    const ok = !engagement.error && reminders.ok && push.ok;
+    const ok = !engagementResult.error && reminders.ok && push.ok;
     return Response.json({ ok }, { status: ok ? 200 : 503 });
   } },
 };

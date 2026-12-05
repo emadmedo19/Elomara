@@ -7,6 +7,7 @@ import { useSuccessFeedback } from './SuccessFeedback';
 import { AppTour } from './AppTour';
 import { GuardContact } from './GuardContact';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnnouncementImage, createAnnouncementImageCache } from './AnnouncementImage';
 import { NotificationBell } from './NotificationBell';
 import { MoreView } from './MoreView';
 import { ServiceDirectory } from './ServiceDirectory';
@@ -37,6 +38,27 @@ type ResidentBuilding = {
   property_kind?: PropertyKind;
 };
 
+type ResidentAnnouncement = {
+  id: string;
+  title: string;
+  content: string;
+  created_at: string;
+  pinned: boolean;
+  image_version?: string | null;
+};
+
+async function loadAnnouncements(buildingId: string) {
+  const fields = 'id,title,content,created_at,pinned';
+  const select = (columns: string) => supabase.from('announcements')
+    .select<string, ResidentAnnouncement>(columns).eq('building_id', buildingId)
+    .order('pinned', { ascending: false }).order('created_at', { ascending: false });
+  if (isNeonBackend) {
+    const result = await select(fields + ',image_version');
+    if (result.error?.code !== '42703' && result.error?.code !== 'PGRST204') return result;
+  }
+  return select(fields);
+}
+
 const residentBuildingFields = 'id,name,address,manager_name,manager_phone,balance,monthly_target,reserve_fund,total_units,total_floors,collection_start_month';
 
 async function loadResidentBuilding(buildingId: string) {
@@ -59,7 +81,10 @@ export const ResidentPortal: React.FC = () => {
   const [apartment, setApartment] = useState<any>(null);
   const [building, setBuilding] = useState<ResidentBuilding | null>(null);
   const [payments, setPayments] = useState<any[]>([]);
-  const [announcements, setAnnouncements] = useState<any[]>([]);
+  const [announcements, setAnnouncements] = useState<ResidentAnnouncement[]>([]);
+  const [announcementImages] = useState(createAnnouncementImageCache);
+  const [legacyImageRevision, setLegacyImageRevision] = useState(0);
+  const loadingRequest = useRef(false);
   const [tickets, setTickets] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
   const [financialReport, setFinancialReport] = useState<any>(null);
@@ -139,8 +164,17 @@ export const ResidentPortal: React.FC = () => {
     setPullHint(false);
   };
 
+  const readTickets = (apartmentId: string) => supabase.from('maintenance_tickets')
+    .select('id,category,title,description,urgency,status,created_at,updated_at,manager_note')
+    .eq('apartment_id', apartmentId).order('created_at', { ascending: false });
+  const readBookings = (apartmentId: string) => supabase.from('facility_bookings')
+    .select('id,facility,booking_date,time_slot,status,created_at,updated_at,manager_note')
+    .eq('apartment_id', apartmentId).order('booking_date', { ascending: false });
+
   const load = async (quiet = false) => {
     if (!user || !userProfile?.apartmentId || !userProfile?.buildingId) { setLoading(false); return; }
+    if (loadingRequest.current) return;
+    loadingRequest.current = true;
     if (quiet) setRefreshing(true); else setLoading(true);
     setError('');
     try {
@@ -148,9 +182,9 @@ export const ResidentPortal: React.FC = () => {
       supabase.from('apartments').select('id,unit_number,floor,resident_name,resident_phone,is_owner,monthly_fee,payment_status,overdue_months,paid_amount,credit_balance,last_payment_date').eq('id', userProfile.apartmentId).single(),
       loadResidentBuilding(userProfile.buildingId),
       supabase.from('payments').select('id,amount,payment_date,month,method,receipt_number,notes,payment_type,is_assessment,exceptional_charge_id,assessment_cancelled,is_opening_entry').eq('apartment_id', userProfile.apartmentId).order('payment_date',{ascending:false}),
-      supabase.from('announcements').select('id,title,content,announcement_type,created_at,pinned').eq('building_id', userProfile.buildingId).order('pinned',{ascending:false}).order('created_at',{ascending:false}),
-      supabase.from('maintenance_tickets').select('id,category,title,description,urgency,status,created_at,updated_at,manager_note').eq('apartment_id', userProfile.apartmentId).order('created_at',{ascending:false}),
-      supabase.from('facility_bookings').select('id,facility,booking_date,time_slot,status,created_at,updated_at,manager_note').eq('apartment_id', userProfile.apartmentId).order('booking_date',{ascending:false}),
+      loadAnnouncements(userProfile.buildingId),
+      readTickets(userProfile.apartmentId),
+      readBookings(userProfile.apartmentId),
       supabase.rpc('get_building_financial_summary', { p_building_id: userProfile.buildingId }),
       supabase.from('historical_monthly_allocations').select('apartment_id,building_id,month,amount').eq('building_id',userProfile.buildingId).eq('apartment_id',userProfile.apartmentId),
     ]);
@@ -183,30 +217,16 @@ export const ResidentPortal: React.FC = () => {
       console.error('[Elomara resident announcements]', news.error);
       setError(previous => previous || 'تعذر تحميل الإعلانات: ' + news.error.message);
     }
-    if (!news.error) setAnnouncements(news.data || []);
+    if (!news.error) {
+      setAnnouncements(news.data || []);
+      if (quiet) setLegacyImageRevision(value => value + 1);
+    }
     if (!maintenance.error) setTickets(maintenance.data || []);
     if (!facility.error) setBookings(facility.data || []);
-    // Legacy Base64 images are fetched individually, so the announcements list stays below
-    // the API response-size limit. Do not drop the image from the stored announcement.
-    if (!news.error && news.data?.length) {
-      const buildingId = userProfile.buildingId;
-      void (async () => {
-        for (const announcement of news.data) {
-          const { data: image, error: imageError } = await supabase.from('announcements')
-            .select('image_url').eq('id', announcement.id).eq('building_id', buildingId).maybeSingle();
-          if (imageError) {
-            console.warn('[Elomara resident announcement image]', announcement.id, imageError);
-            continue;
-          }
-          if (image?.image_url) setAnnouncements(items => items.map(item =>
-            item.id === announcement.id ? { ...item, image_url: image.image_url } : item));
-        }
-      })();
-    }
     if (report.error) console.error('[Bunyan financial summary]', report.error);
     if (!report.error) setFinancialReport(report.data || null);
     } catch { setError('تعذر الاتصال بالخادم. اضغط تحديث البيانات للمحاولة مرة أخرى.'); setSectionErrors({ payments: 'تعذر تحميل السداد.', maintenance: 'تعذر تحميل البلاغات.', bookings: 'تعذر تحميل الحجوزات.', reports: 'تعذر تحميل التقرير.' }); }
-    finally { setLoading(false); setRefreshing(false); }
+    finally { loadingRequest.current = false; setLoading(false); setRefreshing(false); }
   };
 
   useEffect(() => {
@@ -230,10 +250,7 @@ export const ResidentPortal: React.FC = () => {
   }, [activeTab, tickets, announcements]);
 
   useEffect(() => {
-    let active = true;
-    const run = async () => { await load(); };
-    void run();
-    return () => { active = false; };
+    void load();
   }, [user?.id, userProfile?.apartmentId, userProfile?.buildingId]);
 
   const submitTicket = async (e: React.FormEvent) => {
@@ -252,7 +269,14 @@ export const ResidentPortal: React.FC = () => {
     setTicketForm({ category: 'سباكة', title: '', description: '', urgency: 'عادي' });
     setNotice('تم إرسال بلاغ الصيانة للإدارة بنجاح.');
     success.show({ title: 'تم إرسال البلاغ بنجاح', description: 'بلاغك وصل للإدارة. تقدر تتابع حالته من بلاغاتي.' });
-    await load(true);
+    try {
+      const result = await readTickets(apartment.id);
+      if (result.error) throw result.error;
+      setTickets(result.data || []);
+      setSectionErrors(errors => ({ ...errors, maintenance: '' }));
+    } catch {
+      setSectionErrors(errors => ({ ...errors, maintenance: 'تعذر تحميل البلاغات. حاول تحديث البيانات.' }));
+    }
   };
 
   const submitBooking = async (e: React.FormEvent) => {
@@ -270,7 +294,14 @@ export const ResidentPortal: React.FC = () => {
     if (insertError) { setError('لم نتمكن من إرسال طلب الحجز: ' + insertError.message); return; }
     setBookingForm({ facility: 'الروف', booking_date: '', time_slot: '' });
     setNotice('تم إرسال طلب الحجز للإدارة.');
-    await load(true);
+    try {
+      const result = await readBookings(apartment.id);
+      if (result.error) throw result.error;
+      setBookings(result.data || []);
+      setSectionErrors(errors => ({ ...errors, bookings: '' }));
+    } catch {
+      setSectionErrors(errors => ({ ...errors, bookings: 'تعذر تحميل الحجوزات. حاول تحديث البيانات.' }));
+    }
   };
 
   const propertyKind = recognizedPropertyKind(building?.property_kind);
@@ -455,7 +486,9 @@ export const ResidentPortal: React.FC = () => {
 
       {activeTab === 'announcements' && <section data-tour="resident-announcements" className="bg-white rounded-2xl border p-4 sm:p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-3"><Megaphone className="w-5 h-5 text-teal-600"/><h3 className="font-bold">{announcementsLabel} وقرارات الإدارة</h3></div>
-        {announcements.length ? announcements.map(n=><article key={n.id} className="border-t py-4"><div className="flex items-center gap-2"><b>{n.title}</b>{n.pinned && <span className="text-[10px] bg-amber-50 text-amber-700 rounded-full px-2 py-1">مهم</span>}</div><p className="text-sm text-slate-600 mt-2 whitespace-pre-wrap">{n.content}</p>{n.image_url && <a href={n.image_url} target="_blank" rel="noreferrer" className="block mt-3" aria-label={`عرض صورة الإعلان: ${n.title}`}><img src={n.image_url} alt={`صورة الإعلان: ${n.title}`} loading="lazy" className="w-full max-w-lg mx-auto h-auto rounded-2xl border border-slate-200 shadow-sm object-contain" /></a>}<p className="text-[11px] text-slate-400 mt-2">{dateLabel(n.created_at)}</p></article>) : <p className="text-sm text-slate-500">لا توجد إعلانات حاليًا.</p>}
+        {announcements.length ? announcements.map(n=><article key={n.id} className="border-t py-4"><div className="flex items-center gap-2"><b>{n.title}</b>{n.pinned && <span className="text-[10px] bg-amber-50 text-amber-700 rounded-full px-2 py-1">مهم</span>}</div><p className="text-sm text-slate-600 mt-2 whitespace-pre-wrap">{n.content}</p>{userProfile?.buildingId && n.image_version !== null && <AnnouncementImage
+          cache={announcementImages} buildingId={userProfile.buildingId} id={n.id} title={n.title}
+          version={n.image_version ? `image:${n.image_version}` : `legacy:${legacyImageRevision}`} />}<p className="text-[11px] text-slate-400 mt-2">{dateLabel(n.created_at)}</p></article>) : <p className="text-sm text-slate-500">لا توجد إعلانات حاليًا.</p>}
       </section>}
 
       {activeTab === 'polls' && <PollsView buildingId={userProfile.buildingId} canManage={false} />}

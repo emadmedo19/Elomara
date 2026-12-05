@@ -375,9 +375,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (active && currentUserId.current === user.id && session?.user.id === user.id) void loadProfile(session.user, true);
       }).catch(() => {});
     };
-    const channel = supabase.channel(`own-membership-${user.id}`).on('postgres_changes', {
+    const channel = !isNeonBackend ? supabase.channel(`own-membership-${user.id}`).on('postgres_changes', {
       event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}`,
-    }, refreshMembership).subscribe();
+    }, refreshMembership).subscribe() : null;
     let resuming = false; let lastResume = 0;
     const resume = () => {
       if (!active || currentUserId.current !== user.id || (membershipSync.current && membershipSync.current.kind !== 'resume') || resuming || Date.now()-lastResume<1000) return;
@@ -406,7 +406,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener('focus', visibleResume);
       document.removeEventListener('visibilitychange', visibleResume);
       void nativeResume.then(listener => listener.remove());
-      void supabase.removeChannel(channel);
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [user?.id]);
 

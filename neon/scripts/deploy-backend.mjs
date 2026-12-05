@@ -35,6 +35,7 @@ try {
   await migration.connect();
   await migration.query(await readFile(new URL('../migrations/034_monthly_collection_reminders.sql', import.meta.url), 'utf8'));
   await migration.query(await readFile(new URL('../migrations/035_manage_vip_codes.sql', import.meta.url), 'utf8'));
+  await migration.query(await readFile(new URL('../migrations/041_announcement_image_versions.sql', import.meta.url), 'utf8'));
 } catch {
   throw new Error('A Neon migration failed; backend deployment stopped');
 } finally {

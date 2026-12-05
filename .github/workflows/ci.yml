@@ -50,6 +50,7 @@ jobs:
           curl -fsS http://127.0.0.1:5188/ >/dev/null
           python tests/browser/test-resume-membership.py http://127.0.0.1:5188
           python tests/browser/test-resident-success-feedback.py /tmp/elomara-membership-ui
+          python tests/browser/test-announcement-images.py /tmp/elomara-membership-ui
 
       - name: Verify 365-villa collections paging and 14-flat compatibility in browser
         run: |
