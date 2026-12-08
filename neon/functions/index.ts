@@ -32,10 +32,9 @@ const schedules: Record<string, { name: string; handler: (request: Request) => P
   '/cron/overdue': { name: 'elomara-overdue', handler: overdue },
   '/cron/mobile': { name: 'elomara-mobile', handler: deliver },
   '/cron/engagement': { name: 'elomara-engagement', handler: async (request: Request) => {
-    // The UTC trigger covers both Cairo offsets. Avoid a database round trip
-    // for the three hours reserved for the other season; SQL still owns the
-    // exact minute window and deduplication when the slot is active.
-    const engagement = ['10', '16', '20'].includes(cairoHour.format(new Date()))
+    // The UTC trigger covers both Cairo offsets for the single 17:00 slot.
+    // SQL remains authoritative for the exact minute window and per-user deduplication.
+    const engagement = cairoHour.format(new Date()) === '17'
       ? createBackendClient().rpc('schedule_daily_engagement')
       : Promise.resolve({ error: null });
     const [engagementResult, reminders] = await Promise.all([engagement, overdue()]);
