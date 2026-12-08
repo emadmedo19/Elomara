@@ -8,25 +8,25 @@ const engagement = triggers.find(trigger => trigger.name === 'elomara-engagement
 
 test('mobile notification fallback runs hourly outside engagement delivery hours', () => {
   assert.equal(mobile?.enabled, true);
-  assert.equal(mobile?.cron, '2 0-6,9-12,15-16,19-23 * * *');
+  assert.equal(mobile?.cron, '2 0-6,9-12,16,19-23 * * *');
 });
 
-test('engagement schedule covers exactly three Cairo windows in both seasons', () => {
+test('engagement schedule covers one 17:00 Cairo window in both seasons', () => {
   assert.equal(engagement?.enabled, true);
-  assert.equal(engagement?.cron, '2,7 7,8,13,14,17,18 * * *');
+  assert.equal(engagement?.cron, '0 14,15 * * *');
   const cairo = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
   for (const day of ['2026-01-20', '2026-07-20']) {
     const matches = [];
-    for (const hour of [7, 8, 13, 14, 17, 18]) {
-      for (const minute of [2, 7]) {
+    for (const hour of [14, 15]) {
+      for (const minute of [0]) {
         const instant = new Date(`${day}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00Z`);
         const parts = Object.fromEntries(cairo.formatToParts(instant).map(part => [part.type, part.value]));
-        if ([10, 16, 20].includes(Number(parts.hour))) matches.push(`${parts.hour}:${parts.minute}`);
+        if (Number(parts.hour) === 17) matches.push(`${parts.hour}:${parts.minute}`);
       }
     }
-    assert.deepEqual(matches, ['10:02', '10:07', '16:02', '16:07', '20:02', '20:07']);
+    assert.deepEqual(matches, ['17:00']);
   }
 });
 
