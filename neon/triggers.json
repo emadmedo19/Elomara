@@ -8,13 +8,13 @@
   {
     "name": "elomara-mobile",
     "path": "/cron/mobile",
-    "cron": "2 0-6,9-12,15-16,19-23 * * *",
+    "cron": "2 0-6,9-12,16,19-23 * * *",
     "enabled": true
   },
   {
     "name": "elomara-engagement",
     "path": "/cron/engagement",
-    "cron": "2,7 7,8,13,14,17,18 * * *",
+    "cron": "0 14,15 * * *",
     "enabled": true
   },
   {
