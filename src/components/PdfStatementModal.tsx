@@ -170,7 +170,7 @@ export const PdfStatementModal: React.FC<PdfStatementModalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {apartments.map((apt) => {
+                {[...apartments].sort((a, b) => a.unitNumber.localeCompare(b.unitNumber, 'ar', { numeric: true, sensitivity: 'base' })).map((apt) => {
                   const fin = calculateApartmentFinancials(apt, report.rows);
                   const aptPeriodPayments = periodPayments.filter(p => p.apartmentId === apt.id);
                   const periodPaid = aptPeriodPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
