@@ -11,6 +11,8 @@ with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('ELOMARA_TEST_CHROMIUM') or p.chromium.executable_path,headless=True,args=['--no-sandbox'])
  for count in [14,80,365]:
   page=b.new_page(viewport={'width':390,'height':844});page.goto(url+'/?count='+str(count))
+  units=page.locator('tr[data-statement-unit]').evaluate_all("rows => rows.map(row => row.getAttribute('data-statement-unit'))")
+  assert units==[str(i+1) for i in range(count)],('apartment rows are not in numeric order',units)
   page.get_by_role('button',name='طباعة / حفظ PDF',exact=True).click()
   page.wait_for_function('window.printedHTML')
   html=page.evaluate('window.printedHTML')
