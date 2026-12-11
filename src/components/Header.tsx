@@ -51,9 +51,9 @@ export const Header: React.FC<HeaderProps> = ({
             <BrandLogo className="brand-lockup h-20 w-[72px] object-contain"/>
           </div>
           <div className="flex min-w-0 items-center gap-2">
-            <label className="flex max-w-[54vw] items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition focus-within:border-teal-400 focus-within:bg-white">
+            <label className="flex min-w-0 max-w-[62vw] items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition focus-within:border-teal-400 focus-within:bg-white">
               <Building2 className="h-4 w-4 shrink-0 text-teal-700" />
-              <select aria-label="اختيار العقار" value={currentBuilding.id} onChange={event => { const selected = buildings.find(b => b.id === event.target.value); if (selected) onSelectBuilding(selected); }} className="min-w-0 max-w-[38vw] appearance-none bg-transparent text-right outline-none sm:max-w-[240px]">
+              <select aria-label="اختيار العقار" title={`${currentBuilding.name} • ${currentBuilding.totalUnits} ${unitLabels[recognizedPropertyKind(currentBuilding.propertyKind)].singular}`} value={currentBuilding.id} onChange={event => { const selected = buildings.find(b => b.id === event.target.value); if (selected) onSelectBuilding(selected); }} className="block w-0 min-w-0 flex-1 truncate appearance-none bg-transparent text-right outline-none sm:max-w-[240px]">
                 {buildings.map(b => <option key={b.id} value={b.id}>{b.name} • {b.totalUnits} {unitLabels[recognizedPropertyKind(b.propertyKind)].singular}</option>)}
               </select><ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             </label>
