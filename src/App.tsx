@@ -84,6 +84,11 @@ type BuildingRow = {
 const buildingSelectFields: string = `id,name,address,total_units,total_floors,${isNeonBackend ? 'property_kind,' : ''}balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone`;
 
 const managerTabs = ['dashboard', 'collections', 'expenses', 'reports', 'resident', 'chat', 'image-studio', 'approvals', 'polls', 'exceptional-collections', 'services', 'more', 'app-settings', 'treasury-settings'];
+// The intro runs once per app launch. It stays fully animated for whoever wants
+// to watch it, but a tap anywhere (or the skip button) ends it immediately, and
+// a reload in the same session does not replay it.
+const INTRO_SEEN_KEY = 'elomara:intro-seen:v1';
+const INTRO_AUTO_DISMISS_MS = 5600;
 const tabFromLocation = () => {
   const tab = new URLSearchParams(window.location.search).get('tab');
   return tab && managerTabs.includes(tab) ? tab : 'dashboard';
@@ -98,13 +103,20 @@ function AppContent() {
   }, []);
   // Live Updates are initialized once in src/main.tsx. Keeping a second
   // initializer here caused two concurrent ready/download flows on Android.
+  const [showIntroSplash, setShowIntroSplash] = useState(() => {
+    try { return sessionStorage.getItem(INTRO_SEEN_KEY) !== '1'; } catch { return true; }
+  });
+  const dismissIntro = () => {
+    try { sessionStorage.setItem(INTRO_SEEN_KEY, '1'); } catch { /* private mode */ }
+    setShowIntroSplash(false);
+  };
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowIntroSplash(false), 5600);
+    if (!showIntroSplash) return;
+    const timer = window.setTimeout(dismissIntro, INTRO_AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [showIntroSplash]);
 
   // 1. Persistent State Initialization
-  const [showIntroSplash, setShowIntroSplash] = useState(true);
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [currentBuildingId, setCurrentBuildingIdState] = useState<string>('');
   const { user, userProfile, isAdmin, isPasswordRecovery, isLoading: isAuthLoading, signOut, refreshProfile, holdMembership, membershipSyncError, profileRecoveryError } = useAuth();
@@ -1379,7 +1391,7 @@ function AppContent() {
   // Full-screen intro using the newly uploaded, individually separated artwork layers.
   if (showIntroSplash) {
     return (
-      <div className="elomara-intro" dir="rtl" aria-label="العمارة">
+      <div className="elomara-intro" dir="rtl" aria-label="العمارة" onClick={dismissIntro}>
         <style>{`
           @keyframes introBuilding { from { opacity:0; transform:translate(-50%,18px) } to { opacity:1; transform:translate(-50%,0) } }
           @keyframes introLogo { from { opacity:0; transform:translate(-50%,14px) scale(.97) } to { opacity:1; transform:translate(-50%,0) scale(1) } }
@@ -1404,6 +1416,8 @@ function AppContent() {
           .intro-progress:after { content:""; display:block; width:42%; height:100%; border-radius:inherit; background:#f4bd20; animation:introProgress 1.15s ease-in-out infinite; }
           @media (max-height:650px) { .intro-building { top:16%; width:min(52vw,30vh); } .intro-title { top:53%; } .intro-city { height:20%; } }
           @media (prefers-reduced-motion:reduce) { .intro-layer,.intro-city-building,.intro-city-tree,.intro-progress:after { animation:none !important; opacity:1; } .intro-building,.intro-title { transform:translateX(-50%); } }
+          .intro-skip { position:absolute; z-index:6; top:calc(env(safe-area-inset-top, 0px) + 14px); left:14px; min-height:44px; padding:0 16px; border-radius:999px; border:1px solid rgba(255,255,255,.55); background:rgba(15,37,55,.32); color:#fff; font-size:13px; font-weight:700; backdrop-filter:blur(6px); cursor:pointer; }
+          .intro-skip:active { transform:scale(.96); }
         `}</style>
         <div className="intro-layer intro-building">
           <img className="intro-building-art" src="/splash-hq/building.png" alt="مبنى العمارة" />
@@ -1415,6 +1429,7 @@ function AppContent() {
         <IntroCity />
         <img className="intro-ground" src="/splash-hq/ground.png" alt="" aria-hidden="true" />
         <div className="intro-progress" aria-hidden="true" />
+        <button type="button" className="intro-skip" onClick={event => { event.stopPropagation(); dismissIntro(); }}>تخطي</button>
       </div>
     );
   }
