@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Phone, Plus, Trash2, Pencil, Wrench} from 'lucide-react';
-import {supabase} from '../lib/supabase';
+import {supabase} from "../lib/supabase";
 
 type Contact = {id:string; building_id:string; category:string; name:string; phone:string; notes:string};
 const DEFAULT_CATEGORIES = ['كهرباء','سباكة','مصاعد','نظافة','أمن وحراسة','نجارة','دهانات','دش وستالايت','تكييف','أخرى'];
