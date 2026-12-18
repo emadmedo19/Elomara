@@ -7,14 +7,14 @@ const id = 'a'.repeat(40);
 const legacyBase = 'https://yvoylicirtdarroqcxoq.supabase.co/storage/v1/object/public/bunyan-ota';
 const neonBase = 'https://br-ancient-thunder-be36ds8e.storage.c-9.us-east-2.aws.neon.tech/bunyan-ota';
 const makeManifest = base => ({ bundleId: id, url: `${base}/bundles/${id}.zip`, checksum: 'c'.repeat(64) });
-const manifest = makeManifest(legacyBase);
+const manifest = makeManifest(neonBase);
 const compile = (candidate, playOnly = false) => build({
   entryPoints: ['src/services/otaUpdates.ts'], bundle: true, write: false, platform: 'node', format: 'cjs',
   define: { 'import.meta.env.VITE_PLAY_ONLY': JSON.stringify(playOnly ? 'true' : 'false'),
     'import.meta.env.VITE_BUILD_ID': JSON.stringify('b'.repeat(40)),
     'import.meta.env.VITE_BACKEND_PROVIDER': JSON.stringify(candidate ? 'neon' : 'supabase'),
     'import.meta.env.VITE_NEON_CANDIDATE': JSON.stringify(candidate ? 'true' : 'false'),
-    'import.meta.env.VITE_OTA_BASE_URL': JSON.stringify(candidate ? neonBase : '') },
+    'import.meta.env.VITE_OTA_BASE_URL': JSON.stringify(neonBase) },
   plugins: [{ name: 'native-test-double', setup(b) {
     b.onResolve({ filter: /^@capacitor\/|^@capawesome\// }, args => ({ path: args.path, namespace: 'mock' }));
     b.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: 'export const Capacitor=globalThis.mock.Capacitor; export const App=globalThis.mock.App; export const LiveUpdate=globalThis.mock.LiveUpdate;' }));
@@ -138,7 +138,7 @@ test('Neon Android checks its isolated Neon manifest and can stage its bundle', 
     call[1].url.startsWith(neonBase + '/bundles/')), true);
 });
 test('Neon refuses a legacy Supabase manifest', async () => {
-  const { api, calls } = setup({ candidate: true, manifest });
+  const { api, calls } = setup({ candidate: true, manifest: makeManifest(legacyBase) });
   await api.checkForOtaUpdate();
   assert.equal(api.getOtaSnapshot().manifest, null);
   assert.equal(calls.some(call => Array.isArray(call)), false);
