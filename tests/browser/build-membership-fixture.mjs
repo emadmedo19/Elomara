@@ -112,7 +112,8 @@ if(scenario==='platform-admin'){
   return Promise.resolve({data:[],error:null});}
  if(name==='get_building_subscription'){
   if(args&&args.p_building_id)return Promise.resolve({data:{status:'trial',plan:null,trial_ends_at:'2027-01-01',paid_through:null,days_remaining:12},error:null});
-  return Promise.resolve({data:{buildings:[{id:'b1',name:'برج الفتوح',status:'trial',plan:null,trial_ends_at:'2026-12-29',paid_through:null},{id:'b2',name:'الحاج محمد',status:'active',plan:'monthly',trial_ends_at:null,paid_through:'2027-02-01'},{id:'b3',name:'لفلف',status:'trial',plan:null,trial_ends_at:'2027-01-01',paid_through:null}]},error:null});}
+  const many = Array.from({length:12},(_,i)=>({id:'b'+(i+1),name:'عقار اختبار '+(i+1),status:i%3===0?'trial':'active',plan:i%3===0?null:'monthly',trial_ends_at:i%3===0?'2026-12-29':null,paid_through:i%3===0?null:'2027-02-01'}));
+  return Promise.resolve({data:{buildings:many},error:null});}
  if(name==='platform_list_accounts')return Promise.resolve({data:[
   {user_id:'u1',email:'manager@example.invalid',phone:null,full_name:'مدير برج الفتوح',role:'building_admin',approved:true,building_id:'b1',apartment_id:null,registered_at:'2026-11-01T00:00:00Z',disabled_at:null,is_self:false,is_platform_owner:false},
   {user_id:'u2',email:'tenant@example.invalid',phone:'01000000000',full_name:'ساكن 2',role:'tenant',approved:true,building_id:'b1',apartment_id:'apt-1',registered_at:'2026-11-05T00:00:00Z',disabled_at:null,is_self:false,is_platform_owner:false},
