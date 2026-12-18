@@ -16,6 +16,10 @@ const subscriptionPlans = [
 ] as const;
 
 type VipCode = { id: string; code: string | null; created_at: string; status: 'available' | 'paused' | 'revoked' | 'used' };
+type AccountRow = { user_id: string; email: string; phone: string | null; full_name: string; role: string; approved: boolean; building_id: string | null; apartment_id: string | null; registered_at: string; disabled_at: string | null; is_self: boolean; is_platform_owner: boolean };
+const accountRoleLabel: Record<string, string> = {
+  building_admin: 'مدير عقار', owner: 'مالك', tenant: 'ساكن', pending: 'قيد المراجعة', super_admin: 'مدير منصة', assistant_admin: 'مساعد إدارة',
+};
 type VipCodeAction = 'generate' | 'pause' | 'resume' | 'delete';
 const vipCodeStatus: Record<VipCode['status'], string> = {
   available: 'متاح', paused: 'موقوف', revoked: 'ملغي', used: 'مستخدم',
@@ -166,6 +170,66 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
   };
   const codesBusy = loadingCodes || codeAction !== null;
   const eligible = promoApplied;
+  // Platform deletion controls. Every action asks for the exact confirmation
+  // phrase the database expects, so the RPC refuses anything typed loosely.
+  const [panelTab, setPanelTab] = useState<'subscriptions' | 'accounts'>('subscriptions');
+  const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
+  const [loadingAccounts, setLoadingAccounts] = useState(false);
+  const [accountsError, setAccountsError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<{kind: 'building' | 'account'; id: string; name: string} | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteManagerAccount, setDeleteManagerAccount] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteMessage, setDeleteMessage] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const deletePhrase = deleteTarget
+    ? (deleteTarget.kind === 'building' ? `حذف عمارة ${deleteTarget.name}` : 'حذف حساب نهائي')
+    : '';
+  const loadAccounts = async () => {
+    setLoadingAccounts(true); setAccountsError('');
+    try {
+      const {data, error} = await supabase.rpc('platform_list_accounts');
+      if (error) throw new Error(error.message);
+      if (!Array.isArray(data)) throw new Error('تعذر قراءة قائمة الحسابات');
+      setAccounts(data as AccountRow[]);
+    } catch (error) {
+      setAccountsError(error instanceof Error ? error.message : 'تعذر تحديث الحسابات');
+    } finally { setLoadingAccounts(false); }
+  };
+  const openDelete = (kind: 'building' | 'account', id: string, name: string) => {
+    setDeleteTarget({kind, id, name}); setDeleteConfirmation(''); setDeleteManagerAccount(false);
+    setDeleteMessage(''); setDeleteError('');
+  };
+  const runDelete = async () => {
+    if (!deleteTarget || deleteBusy || deleteConfirmation !== deletePhrase) return;
+    setDeleteBusy(true); setDeleteError(''); setDeleteMessage('');
+    try {
+      const {data, error} = deleteTarget.kind === 'building'
+        ? await supabase.rpc('platform_delete_building', {
+            target_building_id: deleteTarget.id,
+            confirmation: deleteConfirmation,
+            delete_manager_account: deleteManagerAccount,
+          })
+        : await supabase.rpc('platform_delete_account', {
+            target_user_id: deleteTarget.id,
+            confirmation: deleteConfirmation,
+          });
+      if (error) throw new Error(error.message);
+      const result = data as {deleted?: boolean; account_kept?: boolean} | null;
+      if (!result?.deleted) throw new Error('لم يتم تأكيد الحذف من الخادم');
+      setDeleteMessage(deleteTarget.kind === 'building'
+        ? (result.account_kept
+            ? 'تم حذف العمارة. الحساب لم يُحذف لأنه ما زال يدير عمارة أخرى.'
+            : 'اتحذفت العمارة وكل بياناتها، ومش هينفع نرجّعها.')
+        : 'اتحذف الحساب خلاص، ويقدر يسجل من جديد بنفس البريد.');
+      setDeleteTarget(null); setDeleteConfirmation('');
+      await refreshBuildings();
+      if (panelTab === 'accounts') await loadAccounts();
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'تعذر تنفيذ الحذف');
+    } finally { setDeleteBusy(false); }
+  };
+
   const isVip = subscription?.status === 'vip';
   const propertyLabel = propertyLabels[propertyKind];
   const trialPropertyLabel = propertyKind === 'building' || propertyKind === 'village' ? `${propertyLabel} جديدة` : `${propertyLabel} جديد`;
@@ -192,7 +256,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
       ...(buildingId ? [{ id: 'subscription', label: 'الاشتراك والباقات', icon: CreditCard, onClick: () => { setOwnerOpen(false); setSelectedPlanId(null); setShowPlans(true); } }] : []),
       { id: 'app-settings', label: 'إعدادات التطبيق والحساب', icon: Settings, onClick: onOpenAppSettings },
     ]}/></section>
-  </div>}{ownerSummary && ownerOpen && <section dir="rtl" className="mx-4 my-4 rounded-2xl border border-slate-200 p-4 space-y-3">
+  </div>}{ownerSummary && ownerOpen && <section dir="rtl" className="mx-4 my-4 mb-28 rounded-2xl border border-slate-200 p-4 pb-10 space-y-3 scroll-mt-24">
     <h3 className="text-lg font-bold">إدارة اشتراكات المنصة</h3>
     <p className="text-sm">العمارات: {ownerSummary.buildings} · تجريبي: {ownerSummary.trial} · نشط: {ownerSummary.active} · مجاني VIP: {ownerSummary.vip}</p>
     <p className="text-sm">أكواد متاحة: {ownerSummary.codes_available} · مستخدمة: {ownerSummary.codes_used}</p>
@@ -219,7 +283,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
           {item.status !== 'used' && codeToDelete !== item.id && <button type="button" disabled={codesBusy} onClick={() => setCodeToDelete(item.id)} className="rounded-lg border border-red-200 px-3 py-2 text-red-700 disabled:opacity-50">حذف</button>}
         </div>
         {item.status !== 'used' && codeToDelete === item.id && <div className="space-y-2">
-          <p>حذف الكود نهائيًا؟ بعد الحذف مش هيكون ممكن استخدامه.</p>
+          <p>حذف الكود؟ بعد الحذف مش هيكون ممكن استخدامه.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={codesBusy} onClick={() => void changeVipCode('delete', item.id)} className="rounded-lg bg-red-700 px-3 py-2 text-white disabled:opacity-50">تأكيد الحذف</button>
             <button type="button" disabled={codesBusy} onClick={() => setCodeToDelete(null)} className="rounded-lg border border-slate-300 px-3 py-2 disabled:opacity-50">رجوع</button>
@@ -227,7 +291,11 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
         </div>}
       </div>)}
     </section>
-    <div className="space-y-2">
+    <div className="flex gap-2" role="tablist" aria-label="إدارة المنصة">
+      <button type="button" role="tab" aria-selected={panelTab === 'subscriptions'} onClick={() => setPanelTab('subscriptions')} className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold ${panelTab === 'subscriptions' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300'}`}>اشتراكات العقارات</button>
+      <button type="button" role="tab" aria-selected={panelTab === 'accounts'} onClick={() => { setPanelTab('accounts'); if (!accounts && !loadingAccounts) void loadAccounts(); }} className={`flex-1 rounded-xl border px-3 py-2 text-sm font-semibold ${panelTab === 'accounts' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300'}`}>اشتراكات السكان</button>
+    </div>
+    {panelTab === 'subscriptions' && <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h4 className="font-semibold">اشتراكات العقارات</h4>
         <button type="button" disabled={refreshingBuildings} onClick={() => void refreshBuildings()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:opacity-50">{refreshingBuildings ? 'جارٍ التحديث...' : 'تحديث البيانات'}</button>
@@ -248,8 +316,49 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
         <div>الحالة: {b.status === 'vip' ? 'مجاني' : b.status === 'active' ? 'نشط' : b.status === 'trial' ? 'تجريبي' : 'منتهي'} · الباقة: {b.plan === 'monthly' ? 'شهري' : b.plan === 'annual' ? 'سنوي' : '—'}</div>
         {b.status === 'trial' && b.trial_ends_at && <div>نهاية التجربة: {new Date(b.trial_ends_at).toLocaleDateString('ar-EG')}</div>}
         {b.paid_through && <div>الاشتراك صالح حتى: {new Date(b.paid_through).toLocaleDateString('ar-EG')}</div>}
+        <div className="mt-2 flex justify-end">
+          <button type="button" onClick={() => openDelete('building', b.id, b.name)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">حذف العقار</button>
+        </div>
       </div>)}
-    </div>
+    </div>}
+    {panelTab === 'accounts' && <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="font-semibold">اشتراكات السكان</h4>
+        <button type="button" disabled={loadingAccounts} onClick={() => void loadAccounts()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:opacity-50">{loadingAccounts ? 'جارٍ التحديث...' : 'تحديث الحسابات'}</button>
+      </div>
+      <p className="text-xs text-slate-500">حذف الحساب بيمسح هويته من المنصة، فيقدر يسجل تاني بنفس البريد. القيود المالية بتفضل في سجل العقار.</p>
+      {accountsError && <p role="alert" className="text-sm text-red-600">{accountsError}</p>}
+      {loadingAccounts && !accounts && <p role="status" className="text-sm text-slate-500">جارٍ تحميل الحسابات...</p>}
+      {accounts?.length === 0 && !loadingAccounts && <p className="text-sm text-slate-500">لا توجد حسابات لعرضها.</p>}
+      {accounts?.map(row => <div key={row.user_id} className="rounded-xl border border-slate-200 p-3 text-sm">
+        <div className="font-semibold">{row.full_name || row.email}</div>
+        <div className="text-slate-600" dir="ltr">{row.email}</div>
+        <div>الصفة: {accountRoleLabel[row.role] || row.role}{row.is_platform_owner ? ' · مدير منصة' : ['building_admin','assistant_admin'].includes(row.role) ? ' · حساب إدارة مش ساكن' : ''}{row.approved ? '' : ' · غير معتمد'}{row.disabled_at ? ' · موقوف' : ''}</div>
+        <div className="text-xs text-slate-500">سُجّل: {new Date(row.registered_at).toLocaleDateString('ar-EG')}</div>
+        {!row.is_self && !row.is_platform_owner && <div className="mt-2 flex justify-end">
+          <button type="button" onClick={() => openDelete('account', row.user_id, row.full_name || row.email)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">حذف الحساب</button>
+        </div>}
+      </div>)}
+    </div>}
+    {deleteMessage && <p role="status" className="text-sm text-emerald-700">{deleteMessage}</p>}
+    {deleteTarget && <div className="space-y-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm">
+      <p className="font-semibold text-red-800">{deleteTarget.kind === 'building' ? `حذف عقار «${deleteTarget.name}» نهائي؟` : `حذف حساب «${deleteTarget.name}» نهائي؟`}</p>
+      <p>{deleteTarget.kind === 'building'
+        ? 'هيتشال العقار وكل بياناته: الشقق، المدفوعات، المصروفات، الإعلانات والبلاغات. الأعضاء هيتفك ربطهم من العقار وحساباتهم تفضل.'
+        : 'هيتشال حساب الشخص من المنصة وكل جلساته، ويقدر يسجل تاني بنفس البريد. القيود المالية القديمة تفضل باسم العقار.'}</p>
+      {deleteTarget.kind === 'building' && <label className="flex items-center gap-2">
+        <input type="checkbox" checked={deleteManagerAccount} onChange={event => setDeleteManagerAccount(event.target.checked)} />
+        <span>احذف حساب مدير العقار كمان (لو مش بيدير عقار تاني)</span>
+      </label>}
+      <label className="block">للتأكيد اكتب: <strong>{deletePhrase}</strong>
+        <input aria-label="تأكيد الحذف" autoComplete="off" disabled={deleteBusy} value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} className="mt-2 w-full rounded-xl border border-red-200 bg-white p-3" />
+      </label>
+      {deleteError && <p role="alert" className="text-red-700">{deleteError}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={deleteBusy || deleteConfirmation !== deletePhrase} onClick={() => void runDelete()} className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white disabled:opacity-40">{deleteBusy ? 'جارٍ الحذف...' : 'تأكيد الحذف النهائي'}</button>
+        <button type="button" disabled={deleteBusy} onClick={() => { setDeleteTarget(null); setDeleteConfirmation(''); setDeleteError(''); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2">رجوع</button>
+      </div>
+    </div>}
   </section>}{showPlans && <section dir="rtl" className="mx-4 my-4 space-y-4">
     {!isVip && <fieldset className="min-w-0 space-y-3">
       <legend className="mb-2 text-lg font-bold">باقات ال{propertyLabel}</legend>
