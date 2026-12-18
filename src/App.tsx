@@ -820,7 +820,7 @@ function AppContent() {
       if (unitCountError) showToast('حُذفت الشقة، لكن تعذر تحديث عدد الوحدات: ' + unitCountError.message, 'error');
       setBuildings(rows => rows.map(b => b.id === currentBuildingRow.id ? { ...b, totalUnits: nextTotalUnits } : b));
     }
-    showToast(`تم حذف الشقة رقم ${aptToDelete.unitNumber} نهائيًا من قاعدة البيانات.`);
+    showToast(`اتحذفت الشقة رقم ${aptToDelete.unitNumber} من قاعدة البيانات.`);
   };
 
   // Helper: Log Payment Audit
