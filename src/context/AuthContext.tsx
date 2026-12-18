@@ -242,79 +242,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let active = true;
     let authEventSeen = false;
-    const processedOAuthCallbacks = new Set<string>();
 
-    const completeOAuthCallback = async (callbackUrl: string) => {
-      if (isNeonBackend) return; // The native Neon plugin owns verifier exchange.
-      if (processedOAuthCallbacks.has(callbackUrl)) return;
-      processedOAuthCallbacks.add(callbackUrl);
-      try {
-        const callback = new URL(callbackUrl);
-        if (callback.protocol !== 'app.bunyan.residential:' || !['login-callback', 'reset-password'].includes(callback.hostname)) return;
-        const isRecoveryCallback = callback.hostname === 'reset-password' ||
-          callback.searchParams.get('type') === 'recovery' ||
-          new URLSearchParams(callback.hash.replace(/^#/, '')).get('type') === 'recovery';
-        if (isRecoveryCallback) setIsPasswordRecovery(true);
-
-        oauthCallbackInProgress.current = true;
-        setIsLoading(true);
-        // Android closes the Custom Tab when it dispatches the app deep link.
-        // Avoid closing it again while the Activity is being resumed.
-        const oauthError = callback.searchParams.get('error_description') || callback.searchParams.get('error');
-        if (oauthError) throw new Error(oauthError);
-
-        const code = callback.searchParams.get('code');
-        if (code) {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) throw error;
-        } else {
-
-          const hash = new URLSearchParams(callback.hash.replace(/^#/, ''));
-          const accessToken = hash.get('access_token');
-          const refreshToken = hash.get('refresh_token');
-          if (!accessToken || !refreshToken) {
-            throw new Error('لم يصل رمز تسجيل الدخول من Google. حاول تسجيل الدخول مرة أخرى.');
-          }
-          const { error } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (error) throw error;
-        }
-
-        // Do not expose the login screen between token exchange and profile hydration.
-        // The auth event may race with this callback, so hydrate from the confirmed session too.
-        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError) throw sessionError;
-        if (!session?.user) throw new Error('تم تأكيد Google لكن لم يتم حفظ جلسة الدخول. حاول مرة أخرى.');
-        await loadProfile(session.user);
-      } catch (error) {
-        if (active) {
-          setAuthError(friendlyError(error));
-          setIsLoading(false);
-        }
-      } finally {
-        oauthCallbackInProgress.current = false;
-      }
-    };
-
-    let appUrlListener: ReturnType<typeof CapacitorApp.addListener> | null = null;
-    if (Capacitor.isNativePlatform()) {
-      appUrlListener = CapacitorApp.addListener('appUrlOpen', ({ url }) => {
-        void completeOAuthCallback(url);
-      });
-      // A reset link may open an already-running Android activity or cold-start it.
-      // Handle both, including the resume after returning from the email browser.
-      const readLaunchUrl = () => {
-        void CapacitorApp.getLaunchUrl().then((launch) => {
-          if (launch?.url) void completeOAuthCallback(launch.url);
-        }).catch((error) => {
-          if (active) setAuthError(friendlyError(error));
-        });
-      };
-      readLaunchUrl();
-    } else if (window.location.pathname === '/reset-password') {
-      // Web recovery links must also show the password form over any existing session.
+    if (!Capacitor.isNativePlatform() && window.location.pathname === '/reset-password') {
+      // A browser recovery link must show the password form over any existing session.
       setIsPasswordRecovery(true);
     }
 
@@ -358,7 +288,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       active = false;
       subscription.unsubscribe();
-      if (appUrlListener) void appUrlListener.then(listener => listener.remove());
     };
   }, []);
 
@@ -375,9 +304,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (active && currentUserId.current === user.id && session?.user.id === user.id) void loadProfile(session.user, true);
       }).catch(() => {});
     };
-    const channel = !isNeonBackend ? supabase.channel(`own-membership-${user.id}`).on('postgres_changes', {
-      event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}`,
-    }, refreshMembership).subscribe() : null;
+    // The Neon client refreshes membership by polling, so there is no database
+    // subscription to open here.
     let resuming = false; let lastResume = 0;
     const resume = () => {
       if (!active || currentUserId.current !== user.id || (membershipSync.current && membershipSync.current.kind !== 'resume') || resuming || Date.now()-lastResume<1000) return;
@@ -406,7 +334,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener('focus', visibleResume);
       document.removeEventListener('visibilitychange', visibleResume);
       void nativeResume.then(listener => listener.remove());
-      if (channel) void supabase.removeChannel(channel);
     };
   }, [user?.id]);
 
@@ -414,21 +341,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthError(null);
     setIsLoading(true);
     try {
-      if (isNeonBackend) {
-        await startNeonGoogleSignIn();
-        setIsLoading(false);
-        return;
-      }
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: getAuthRedirectUrl(),
-          skipBrowserRedirect: true,
-        },
-      });
-      if (error) throw error;
-      if (!data.url) throw new Error('تعذر الحصول على رابط تسجيل الدخول من Google.');
-      await Browser.open({ url: data.url });
+      await startNeonGoogleSignIn();
       setIsLoading(false);
     } catch (error) {
       setAuthError(friendlyError(error));
@@ -452,7 +365,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(), password,
-        options: { data: { full_name: fullName.trim() }, emailRedirectTo: getAuthRedirectUrl() },
+        options: { data: { full_name: fullName.trim() } },
       });
       if (error) throw error;
       if (!data.session) { setNeedsEmailVerification(isNeonBackend); setIsLoading(false); return false; }
@@ -463,14 +376,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const sendPasswordReset = async (email: string) => {
     setAuthError(null); setIsLoading(true);
     try {
-      if (isNeonBackend) {
-        await neonEmailRequest('/email-otp/send-verification-otp', { email: email.trim(), type: 'forget-password' });
-        recoveryEmail.current = email.trim();
-        setIsPasswordRecovery(true);
-        return;
-      }
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: getAuthRedirectUrl('reset-password') });
-      if (error) throw error;
+      await neonEmailRequest('/email-otp/send-verification-otp', { email: email.trim(), type: 'forget-password' });
+      recoveryEmail.current = email.trim();
+      setIsPasswordRecovery(true);
     } catch (error) { setAuthError(friendlyError(error)); throw error; }
     finally { setIsLoading(false); }
   };
@@ -478,15 +386,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updatePassword = async (password: string, token?: string) => {
     setAuthError(null); setIsLoading(true);
     try {
-      if (isNeonBackend) {
-        if (!token?.trim() || !recoveryEmail.current) throw new Error('اكتب رمز التأكيد المرسل لبريدك الإلكتروني.');
-        await neonEmailRequest('/email-otp/reset-password', { email: recoveryEmail.current, otp: token.trim(), password });
-        recoveryEmail.current = '';
-        setIsPasswordRecovery(false);
-        return;
-      }
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
+      if (!token?.trim() || !recoveryEmail.current) throw new Error('اكتب رمز التأكيد المرسل لبريدك الإلكتروني.');
+      await neonEmailRequest('/email-otp/reset-password', { email: recoveryEmail.current, otp: token.trim(), password });
+      recoveryEmail.current = '';
       setIsPasswordRecovery(false);
     } catch (error) { setAuthError(friendlyError(error)); throw error; }
     finally { setIsLoading(false); }
