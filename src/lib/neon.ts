@@ -3,8 +3,11 @@ import { CapacitorNeon, type Session as NativeSession } from '@capgo/capacitor-n
 import { PostgrestClient } from '@supabase/postgrest-js';
 import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 
-export const isNeonBackend = import.meta.env.VITE_BACKEND_PROVIDER === 'neon';
-export const isNeonCandidate = isNeonBackend && import.meta.env.VITE_NEON_CANDIDATE === 'true';
+// Neon is the only backend. The Supabase client, its migrations and the
+// provider switch are gone; `isNeonBackend` stays as a named constant so the
+// existing call sites keep reading clearly.
+export const isNeonBackend = true;
+export const isNeonCandidate = import.meta.env.VITE_NEON_CANDIDATE === 'true';
 export const neonAuthUrl = 'https://ep-divine-water-bealxblt.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth';
 const dataUrl = 'https://ep-divine-water-bealxblt.apirest.c-9.us-east-2.aws.neon.tech/neondb/rest/v1';
 const functionsUrl = (import.meta.env.VITE_NEON_FUNCTIONS_URL || '').replace(/\/+$/, '');
