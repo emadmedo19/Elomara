@@ -427,15 +427,19 @@ function AppContent() {
     }
   };
 
+  // Apply the change on the server: the database adds the delta to the stored
+  // balance in one statement, so two managers recording at the same moment
+  // cannot overwrite each other (the old code wrote an absolute balance read
+  // from this browser's memory).
   const persistTreasuryDelta = async (buildingId: string, delta: number) => {
-    const building = buildings.find(b => b.id === buildingId);
-    if (!building || !delta) return;
-    const nextBalance = building.balance + delta;
-    const { error } = await supabase.from('buildings').update({ balance: nextBalance }).eq('id', buildingId);
+    if (!buildingId || !delta) return;
+    const { data, error } = await supabase.rpc('apply_treasury_delta', { p_building_id: buildingId, p_delta: delta });
     if (error) {
       showToast('تم حفظ العملية لكن تعذر تحديث رصيد الخزينة على الخادم: ' + error.message, 'error');
       return;
     }
+    const nextBalance = Number(data);
+    if (!Number.isFinite(nextBalance)) return;
     setBuildings(rows => rows.map(b => b.id === buildingId ? { ...b, balance: nextBalance } : b));
   };
 
