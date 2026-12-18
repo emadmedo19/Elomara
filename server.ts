@@ -2,6 +2,7 @@ import dns from 'node:dns';
 dns.setDefaultResultOrder('ipv4first');
 
 import express, { Request, Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
@@ -38,16 +39,94 @@ const PORT = 3000;
 
 app.use(express.json({ limit: '20mb' }));
 
-// CORS middleware to support client requests from web and Capacitor Android
-app.use((_req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-  if (_req.method === 'OPTIONS') {
-    return res.sendStatus(200);
+// Only these origins may call the API from another origin. The Capacitor
+// Android WebView always reports https://localhost. Same-origin browser calls
+// need no CORS header at all, so an unlisted origin is simply left without one.
+const allowedOrigins = new Set(
+  ['https://localhost', ...(process.env.ALLOWED_ORIGINS || '').split(',')]
+    .map(origin => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.has(origin.replace(/\/+$/, ''))) {
+    res.header('Access-Control-Allow-Origin', origin);
+    res.header('Vary', 'Origin');
+    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(origin && !allowedOrigins.has(origin.replace(/\/+$/, '')) ? 403 : 200);
   }
   next();
 });
+
+// Per-user AI quota. The process-local map is a first line of defence; the
+// provider quota remains the hard cap.
+const aiQuota = new Map<string, { count: number; expires: number }>();
+function takeQuota(key: string, limit: number, windowMs: number) {
+  const now = Date.now();
+  for (const [id, entry] of aiQuota) if (entry.expires <= now) aiQuota.delete(id);
+  const entry = aiQuota.get(key);
+  if (entry) {
+    if (entry.count >= limit) return false;
+    entry.count += 1;
+    return true;
+  }
+  if (aiQuota.size >= 10000) return false;
+  aiQuota.set(key, { count: 1, expires: now + windowMs });
+  return true;
+}
+
+// Every /api/gemini/* route spends the owner's Gemini quota, so it requires a
+// signed-in member of an approved building. The same checks run in
+// neon/functions/handlers/gemini-chat.ts.
+const requireAiMember = async (req: Request, res: Response, next: () => void) => {
+  const token = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '')?.[1];
+  if (!token) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  const supabaseUrl = process.env.VITE_SUPABASE_URL;
+  const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseKey) {
+    console.error('AI routes are disabled: VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY are not configured.');
+    return res.status(503).json({ error: 'AI service is not configured on the server.' });
+  }
+  try {
+    const client = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const { data: { user }, error: authError } = await client.auth.getUser(token);
+    if (authError || !user) {
+      return res.status(401).json({ error: 'Invalid session.' });
+    }
+    const { data: profile, error: profileError } = await client
+      .from('profiles')
+      .select('approved,disabled_at,building_id,role')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (profileError) {
+      return res.status(503).json({ error: 'Unable to verify account.' });
+    }
+    const profileRow = profile as { approved?: boolean; disabled_at?: string | null; building_id?: string | null; role?: string } | null;
+    if (!profileRow?.approved || profileRow.disabled_at || !profileRow.building_id
+      || !['building_admin', 'owner', 'tenant'].includes(String(profileRow.role))) {
+      return res.status(403).json({ error: 'An active approved building account is required.' });
+    }
+    if (!takeQuota(`user:${user.id}`, 20, 60_000) || !takeQuota('daily', 1000, 86_400_000)) {
+      res.setHeader('Retry-After', '60');
+      return res.status(429).json({ error: 'AI usage limit reached.' });
+    }
+    next();
+  } catch (error) {
+    console.error('AI authorization failed:', error);
+    return res.status(503).json({ error: 'Unable to verify account.' });
+  }
+};
+
+app.use('/api/gemini', requireAiMember);
 
 // Initialize Gemini SDK with telemetry header
 const getAIClient = () => {
