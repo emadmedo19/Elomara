@@ -104,12 +104,6 @@ jobs:
           cp "$BUNDLE" release-play/Elomara.aab
           (cd release-play && sha256sum Elomara.aab > SHA256SUMS.txt)
           printf '%s\n' "Source: $RELEASE_SOURCE_SHA" "Package: app.bunyan.residential" > release-play/BUILD.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Elomara-Google-Play-AAB
-          path: release-play/
-          if-no-files-found: error
-          retention-days: 30
       - name: Submit validated production release for review
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -157,7 +151,10 @@ jobs:
               if uploaded.get("sha256","").lower()!=hashlib.sha256(data).hexdigest():
                   raise RuntimeError("Uploaded AAB digest does not match.")
               print("Bundle uploaded and SHA256 verified. Version code:",code,flush=True)
-              release={"name":"Elomara "+str(code),"versionCodes":[str(code)],"status":"completed","releaseNotes":[{"language":"ar","text":"زر الرجوع يقفل النافذة المفتوحة أو يرجع للصفحة السابقة. من الرئيسية، يطلعك لشاشة الموبايل وحسابك يفضل مسجّل دخول."}]}
+              note=open("release-notes/ar.txt",encoding="utf-8").read().strip()
+              if not note or len(note)>500 or "\n" in note:
+                  sys.exit("Release note is missing, multi-line or too long; nothing uploaded.")
+              release={"name":"Elomara "+str(code),"versionCodes":[str(code)],"status":"completed","releaseNotes":[{"language":"ar","text":note}]}
               call("PUT",base+"/tracks/production",json={"track":"production","releases":[release]})
               call("POST",base+":validate")
               call("POST",base+":commit",params={"changesInReviewBehavior":"ERROR_IF_IN_REVIEW"})

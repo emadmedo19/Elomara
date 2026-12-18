@@ -28,7 +28,7 @@ const params=new URLSearchParams(location.search);
 const user={id:'manager',created_at:params.has('guide')||params.has('new')?new Date().toISOString():'2026-11-01T00:00:00Z',email:'fixture@example.invalid',user_metadata:{}};
 const state=window.mock={fixture:'elomara-membership-fixture-v1',created:false,staleReads:['error','switch'].includes(scenario)?100:2,calls:0,reads:0,currentUser:scenario==='signup'?null:user,lateRead:false,building:null,apartments:[],emit(){}};
 
-if(['review-manager','payment-filter-manager','historical-manager'].includes(scenario)) {
+if(['review-manager','payment-filter-manager','historical-manager','platform-admin'].includes(scenario)) {
  state.created=true;state.staleReads=0;
  state.building={id:'new-building',name:'عمارة الاختبار',address:'',total_units:14,total_floors:4,balance:100,opening_balance:100,monthly_target:14000,reserve_fund:0,manager_name:'مدير الاختبار',manager_phone:''};
  state.apartments=Array.from({length:14},(_,i)=>({id:'apt-'+(i+1),building_id:'new-building',unit_number:String(i+1),floor:Math.floor(i/4)+1,resident_name:'ساكن '+(i+1),resident_phone:'',is_owner:true,monthly_fee:1000,payment_status:'pending',overdue_months:i===0?3:0,paid_amount:0,credit_balance:0}));
@@ -106,6 +106,20 @@ async resend(args){state.resend=args;return{error:null}},
 async verifyOtp(args){state.verify=args;await new Promise(r=>setTimeout(r,80));return{data:{session:null},error:!args.email||!args.token?new Error('Missing email or token'):args.token==='000000'?new Error('Invalid OTP'):null}},
 async signInWithPassword(args){state.signin=args;await new Promise(r=>setTimeout(r,80));return{data:{session:null},error:null}},
 onAuthStateChange(cb){state.emit=(event,who=state.currentUser)=>{state.currentUser=who;cb(event,who?{user:who}:null)};return{data:{subscription:{unsubscribe(){}}}}},async getSession(){return{data:{session:state.currentUser?{user:state.currentUser}:null}}},async refreshSession(){state.refreshes=(state.refreshes||0)+1;await new Promise(r=>setTimeout(r,40));if(state.sessionRefreshFail)return{data:{session:null},error:{message:'Session offline'}};state.emit('TOKEN_REFRESHED');return{data:{session:{user:state.currentUser}},error:null}},async signOut(){state.emit('SIGNED_OUT',null);return{error:null}}},channel(){const q={on(){return q},subscribe(){return q}};return q},removeChannel(){},functions:{async invoke(name,options){if(name==='gemini-chat'){state.chatRequest=options.body;return{data:{text:'إجابة تجريبية من بيانات العمارة'},error:null}}if(name==='get-building-payment-methods')return{data:state.paymentResponse||{building_id:'resident-building',methods:scenario==='payment-destinations'?[{name:'إنستا باي',account:'building@instapay'},{name:'محفظة إلكترونية',account:'01001234567'}]:[]},error:null};return{data:{},error:null}}},rpc(name,args){(state.rpcCalls||=[]).push({name,args});
+if(scenario==='platform-admin'){
+ if(name==='platform_subscription_admin'){
+  if((args&&args.p_action)==='summary')return Promise.resolve({data:{buildings:3,trial:2,active:1,vip:0,codes_available:2,codes_used:1},error:null});
+  return Promise.resolve({data:[],error:null});}
+ if(name==='get_building_subscription'){
+  if(args&&args.p_building_id)return Promise.resolve({data:{status:'trial',plan:null,trial_ends_at:'2027-01-01',paid_through:null,days_remaining:12},error:null});
+  return Promise.resolve({data:{buildings:[{id:'b1',name:'برج الفتوح',status:'trial',plan:null,trial_ends_at:'2026-12-29',paid_through:null},{id:'b2',name:'الحاج محمد',status:'active',plan:'monthly',trial_ends_at:null,paid_through:'2027-02-01'},{id:'b3',name:'لفلف',status:'trial',plan:null,trial_ends_at:'2027-01-01',paid_through:null}]},error:null});}
+ if(name==='platform_list_accounts')return Promise.resolve({data:[
+  {user_id:'u1',email:'manager@example.invalid',phone:null,full_name:'مدير برج الفتوح',role:'building_admin',approved:true,building_id:'b1',apartment_id:null,registered_at:'2026-11-01T00:00:00Z',disabled_at:null,is_self:false,is_platform_owner:false},
+  {user_id:'u2',email:'tenant@example.invalid',phone:'01000000000',full_name:'ساكن 2',role:'tenant',approved:true,building_id:'b1',apartment_id:'apt-1',registered_at:'2026-11-05T00:00:00Z',disabled_at:null,is_self:false,is_platform_owner:false},
+  {user_id:'u3',email:'pending@example.invalid',phone:null,full_name:'',role:'pending',approved:false,building_id:null,apartment_id:null,registered_at:'2026-12-01T00:00:00Z',disabled_at:null,is_self:true,is_platform_owner:true}],error:null});
+ if(name==='platform_delete_building')return Promise.resolve({data:{deleted:true,building_name:'برج الفتوح',account_deleted:false,account_kept:true},error:null});
+ if(name==='platform_delete_account')return Promise.resolve({data:{deleted:true},error:null});
+}
 if(scenario==='feedback-resident'&&name==='get_building_poll_results')return Promise.resolve({data:{has_voted:!!state.voteCount,is_closed:false,results_visible:false,participants_count:null,targeted_count:null,non_participants_count:null,turnout_percentage:null,options:null},error:null});
 if(scenario==='feedback-resident'&&name==='cast_building_poll_vote'){state.voteAttempts=(state.voteAttempts||0)+1;if(!state.voteFail)state.voteCount=(state.voteCount||0)+1;return Promise.resolve({data:null,error:state.voteFail?{message:'Fixture vote failed'}:null});}
 if(name==='get_building_financial_summary'&&scenario==='historical-resident')return Promise.resolve({data:{total_collected:15800,total_expenses:10050,outstanding_amount:1200,treasury_balance:5850,apartments:[{unit_number:'10',total_paid:1800,remaining:1200,status:'partial'}],historical_monthly_collections:3500,historical_exceptional_collections:12000,historical_expenses:10000},error:null});
