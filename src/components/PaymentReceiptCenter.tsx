@@ -3,7 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal,flushSync} from 'react-dom';
 import {Printer} from '@capgo/capacitor-printer';
 import {isNeonBackend} from '../lib/neon';
-import {supabase} from '../lib/supabase';
+import {supabase} from "../lib/supabase";
 import {propertyLabels,recognizedPropertyKind,unitLabels} from '../services/propertyLabels';
 import type {PropertyKind} from '../types';
 import {useAuth} from '../context/AuthContext';

@@ -6,7 +6,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  const backend = env.VITE_BACKEND_PROVIDER === 'neon' ? 'neon' : 'supabase';
+  // Neon is the only backend; the provider switch was removed.
+  const backend = 'neon';
   const buildId = env.VITE_BUILD_ID || 'local';
   const playOnly = env.VITE_PLAY_ONLY === 'true';
   return {
@@ -27,7 +28,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         // Native Neon builds use packaged assets/LiveUpdate, not a second PWA cache.
-        injectRegister: backend === 'neon' ? false : 'auto',
+        injectRegister: false,
         registerType: 'autoUpdate',
         includeAssets: ['brand-lockup.png', 'brand-lockup-dark.png', 'icon.svg', 'icon.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {

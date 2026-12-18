@@ -2,7 +2,7 @@ import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, {useEffect, useRef, useState} from 'react';
 import type {PropertyKind} from '../types';
 import {useAuth} from '../context/AuthContext';
-import {supabase} from '../lib/supabase';
+import {supabase} from "../lib/supabase";
 import {completeNeonBuildingSetup} from '../lib/neon';
 import {currentCollectionMonth,historicalDueMonths} from '../services/historicalCollections';
 

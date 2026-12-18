@@ -1,6 +1,6 @@
 import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import React, {useCallback,useEffect,useState} from 'react';
-import {supabase} from '../lib/supabase';
+import {supabase} from "../lib/supabase";
 
 type State = 'trial'|'active'|'vip'|'expired'|'unknown';
 export function useBuildingReadOnly(buildingId?:string){

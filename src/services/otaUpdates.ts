@@ -2,11 +2,10 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 const playOnly = import.meta.env.VITE_PLAY_ONLY === 'true';
-const isNeonCandidate = import.meta.env?.VITE_BACKEND_PROVIDER === 'neon' && import.meta.env?.VITE_NEON_CANDIDATE === 'true';
 
-const LEGACY_OTA_BASE = 'https://yvoylicirtdarroqcxoq.supabase.co/storage/v1/object/public/bunyan-ota';
-const neonOtaBase = (import.meta.env.VITE_OTA_BASE_URL || '').replace(/\/+$/, '');
-const OTA_BASE = isNeonCandidate ? neonOtaBase : LEGACY_OTA_BASE;
+// The legacy Supabase OTA channel is gone. Only the configured Neon storage
+// endpoint is read, and an unset value disables OTA instead of falling back.
+const OTA_BASE = (import.meta.env.VITE_OTA_BASE_URL || '').replace(/\/+$/, '');
 const OTA_MANIFEST_URL = `${OTA_BASE}/latest.json`;
 type Manifest = { bundleId: string; url: string; checksum: string };
 type UpdateState = {
@@ -71,7 +70,7 @@ async function markCurrentBundleReady(): Promise<boolean> {
 
 export function checkForOtaUpdate(options: { automatic?: boolean } = {}): Promise<void> {
   if (playOnly) return Promise.resolve();
-  if (!OTA_BASE || (isNeonCandidate && !OTA_BASE.startsWith('https://'))) return Promise.resolve();
+  if (!OTA_BASE.startsWith('https://')) return Promise.resolve();
   if (checking) return checking;
   if (applying) return Promise.resolve();
   // Only automatic resume checks are throttled. Manual checks and retries after

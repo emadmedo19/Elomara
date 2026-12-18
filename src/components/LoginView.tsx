@@ -138,7 +138,7 @@ export const LoginView: React.FC = () => {
               <button disabled={isLoading} type="submit" className="fotouh-primary-button w-full">{isLoading ? 'جارٍ التأكيد...' : 'تأكيد البريد'}</button>
               <button disabled={isLoading || busy} type="button" onClick={async()=>{
                 setBusy(true); setError('');
-                try { const result = await supabase.auth.resend({ type: 'signup', email }); if (result.error) throw result.error; }
+                try { const result = await supabase.auth.resend({ email }); if (result.error) throw result.error; }
                 catch { setError('تعذر إرسال الرمز. حاول بعد قليل.'); }
                 finally { setBusy(false); }
               }}>{busy ? 'جارٍ الإرسال...' : 'إعادة إرسال الرمز'}</button>

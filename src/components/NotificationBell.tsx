@@ -93,13 +93,11 @@ export function NotificationBell({ onNavigate }: { onNavigate: (page: string) =>
     document.addEventListener('visibilitychange',onForeground);
     window.addEventListener('elomara-notifications-refresh',update);
     window.addEventListener('elomara-open-notifications',show);
-    const channel = !isNeonBackend && userId && buildingId ? supabase.channel(`inbox-${userId}-${buildingId}`).on('postgres_changes',{event:'*',schema:'public',table:'app_notifications',filter:`recipient_id=eq.${userId}`},update).subscribe() : null;
     return () => {
       ++request.current;
       window.clearInterval(interval);
       window.removeEventListener('focus',onForeground); document.removeEventListener('visibilitychange',onForeground);
       window.removeEventListener('elomara-notifications-refresh',update); window.removeEventListener('elomara-open-notifications',show);
-      if (channel) void supabase.removeChannel(channel);
     };
   },[refresh,refreshCount,userId,buildingId]);
   useAndroidBackLayer(open, () => setOpen(false));
