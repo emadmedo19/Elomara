@@ -13,10 +13,10 @@ server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f'http://127.0.0.1:{server.server_port}'
 
-def open_page(browser, width, height, scenario, guide=True):
+def open_page(browser, width, height, scenario, guide=True, extra=''):
     page = browser.new_page(viewport={'width': width, 'height': height})
     page.add_init_script("const timer=setTimeout;window.setTimeout=(fn,ms,...args)=>timer(fn,ms===5600?0:ms,...args)")
-    page.goto(base + '/?scenario=' + scenario + ('&guide=1' if guide else ''))
+    page.goto(base + '/?scenario=' + scenario + ('&guide=1' if guide else '') + extra)
     return page
 
 def ready(page, width, height):
@@ -111,10 +111,11 @@ with sync_playwright() as p:
         page.get_by_role('button',name='+ إضافة أول عمارة',exact=True).click()
         page.get_by_placeholder('اكتب اسم العمارة').fill('عمارة الجولة')
         page.get_by_role('button',name='إضافة العمارة',exact=True).click()
-        expect(page.locator('[data-app-tour]')).to_be_visible(timeout=12000)
+        expect(page.locator('[data-app-tour]')).to_have_count(0)
+        page.get_by_role('button',name='المزيد',exact=True).click()
+        page.get_by_role('button',name='دليل التطبيق',exact=True).click()
         total=walk(page,width,height)
         assert total==5,total
-        page.get_by_role('button',name='المزيد',exact=True).click()
         page.get_by_role('button',name='دليل التطبيق',exact=True).click()
         assert walk(page,width,height)==5
         page.get_by_role('button',name='دليل التطبيق',exact=True).click()
@@ -169,6 +170,12 @@ with sync_playwright() as p:
     expect(page.locator('[data-app-tour]')).to_have_count(0)
     page.close()
     print('PASS existing accounts do not get an automatic tour')
+    page=open_page(browser,390,844,'normal',guide=False,extra='&new=1')
+    expect(page.get_by_role('button',name='+ إضافة أول عمارة',exact=True)).to_be_visible()
+    page.wait_for_timeout(1500)
+    expect(page.locator('[data-app-tour]')).to_have_count(0)
+    page.close()
+    print('PASS new accounts do not get an automatic tour')
     page=open_page(browser,390,640,'review-manager',guide=False)
     page.get_by_role('button',name='المزيد',exact=True).click()
     page.get_by_role('button',name='دليل التطبيق',exact=True).click()

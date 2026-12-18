@@ -7,8 +7,6 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { setupSteps, tourDialogs, tourSteps, quickTourSteps, type TourDialog, type TourMode } from '../data/appTourSteps';
 
 type Rect = { left:number; top:number; width:number; height:number };
-const completed = new Set<string>();
-const keyFor = (id:string,mode:TourMode) => `elomara:tour:v1:${id}:${mode}`;
 const find = (name:string) => Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`)).find(node => node.getClientRects().length > 0);
 const sleep = (ms:number) => new Promise<void>(resolve => setTimeout(resolve,ms));
 export function TourHelpButton() {
@@ -50,7 +48,6 @@ export function AppTour({mode,onNavigate,currentPage}:{mode:TourMode;onNavigate?
     owned.current=null;return true;
   };
   const close=() => {
-    if(user){const key=keyFor(user.id,mode);completed.add(key);try{localStorage.setItem(key,'done');}catch{/* optional */}}
     const cleaned=dirty.current?false:closeOwned();
     if(!cleaned){
       // The user started using the real form. Keep that page and promote the
@@ -80,12 +77,6 @@ export function AppTour({mode,onNavigate,currentPage}:{mode:TourMode;onNavigate?
     window.addEventListener('elomara:open-tour',start);
     return()=>window.removeEventListener('elomara:open-tour',start);
   },[user?.id,currentPage]);
-  useEffect(()=>{
-    if(!user||!Number.isFinite(Date.parse(user.created_at))||Date.parse(user.created_at)<Date.parse('2026-11-13T00:00:00Z'))return;
-    const key=keyFor(user.id,mode);if(completed.has(key))return;
-    try{if(localStorage.getItem(key))return;}catch{/* optional */}
-    setOpen(true);
-  },[user?.id,mode]);
   useEffect(()=>{
     if(!open)return;
     const previousFocus=document.activeElement as HTMLElement|null;
