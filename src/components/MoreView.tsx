@@ -9,6 +9,7 @@ import { Settings, CreditCard, CalendarDays, CalendarRange, ChevronDown } from '
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { SettingsList, SettingsPage, type SettingsListItem } from './SettingsList';
+import { DestructiveActionDialog } from './DestructiveActionDialog';
 
 const subscriptionPlans = [
   { term: 'monthly', title: 'شهري', interval: 'دفعة كل شهر', icon: CalendarDays },
@@ -223,6 +224,8 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
             : 'اتحذفت العمارة وكل بياناتها، ومش هينفع نرجّعها.')
         : 'اتحذف الحساب خلاص، ويقدر يسجل من جديد بنفس البريد.');
       setDeleteTarget(null); setDeleteConfirmation('');
+      // The banner is a fixed overlay; clear it so it cannot sit over the header.
+      window.setTimeout(() => setDeleteMessage(''), 6000);
       await refreshBuildings();
       if (panelTab === 'accounts') await loadAccounts();
     } catch (error) {
@@ -340,25 +343,30 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
         </div>}
       </div>)}
     </div>}
-    {deleteMessage && <p role="status" className="text-sm text-emerald-700">{deleteMessage}</p>}
-    {deleteTarget && <div className="space-y-2 rounded-xl border border-red-300 bg-red-50 p-3 text-sm">
-      <p className="font-semibold text-red-800">{deleteTarget.kind === 'building' ? `حذف عقار «${deleteTarget.name}» نهائي؟` : `حذف حساب «${deleteTarget.name}» نهائي؟`}</p>
-      <p>{deleteTarget.kind === 'building'
-        ? 'هيتشال العقار وكل بياناته: الشقق، المدفوعات، المصروفات، الإعلانات والبلاغات. الأعضاء هيتفك ربطهم من العقار وحساباتهم تفضل.'
-        : 'هيتشال حساب الشخص من المنصة وكل جلساته، ويقدر يسجل تاني بنفس البريد. القيود المالية القديمة تفضل باسم العقار.'}</p>
-      {deleteTarget.kind === 'building' && <label className="flex items-center gap-2">
-        <input type="checkbox" checked={deleteManagerAccount} onChange={event => setDeleteManagerAccount(event.target.checked)} />
-        <span>احذف حساب مدير العقار كمان (لو مش بيدير عقار تاني)</span>
-      </label>}
-      <label className="block">للتأكيد اكتب: <strong>{deletePhrase}</strong>
-        <input aria-label="تأكيد الحذف" autoComplete="off" disabled={deleteBusy} value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} className="mt-2 w-full rounded-xl border border-red-200 bg-white p-3" />
-      </label>
-      {deleteError && <p role="alert" className="text-red-700">{deleteError}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={deleteBusy || deleteConfirmation !== deletePhrase} onClick={() => void runDelete()} className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white disabled:opacity-40">{deleteBusy ? 'جارٍ الحذف...' : 'تأكيد الحذف النهائي'}</button>
-        <button type="button" disabled={deleteBusy} onClick={() => { setDeleteTarget(null); setDeleteConfirmation(''); setDeleteError(''); }} className="rounded-lg border border-slate-300 bg-white px-3 py-2">رجوع</button>
+    {deleteMessage && <div role="status" className="fixed inset-x-3 top-3 z-[90] rounded-xl bg-emerald-700 px-3 py-2 text-sm text-white shadow-lg">{deleteMessage}</div>}
+    {deleteTarget && <DestructiveActionDialog
+      title={deleteTarget.kind === 'building' ? `حذف عقار «${deleteTarget.name}» نهائي؟` : `حذف حساب «${deleteTarget.name}» نهائي؟`}
+      busy={deleteBusy}
+      onClose={() => { setDeleteTarget(null); setDeleteConfirmation(''); setDeleteError(''); }}
+    >
+      <div className="space-y-3 text-sm">
+        <p>{deleteTarget.kind === 'building'
+          ? 'هيتشال العقار وكل بياناته: الشقق، المدفوعات، المصروفات، الإعلانات والبلاغات. الأعضاء هيتفك ربطهم من العقار وحساباتهم تفضل. مفيش رجوع بعد التأكيد.'
+          : 'هيتشال حساب الشخص من المنصة وكل جلساته، ويقدر يسجل تاني بنفس البريد. القيود المالية القديمة تفضل باسم العقار. مفيش رجوع بعد التأكيد.'}</p>
+        {deleteTarget.kind === 'building' && <label className="flex items-center gap-2">
+          <input type="checkbox" checked={deleteManagerAccount} onChange={event => setDeleteManagerAccount(event.target.checked)} />
+          <span>احذف حساب مدير العقار كمان (لو مش بيدير عقار تاني)</span>
+        </label>}
+        <label className="block">للتأكيد اكتب: <strong>{deletePhrase}</strong>
+          <input aria-label="تأكيد الحذف" autoComplete="off" disabled={deleteBusy} value={deleteConfirmation} onChange={event => setDeleteConfirmation(event.target.value)} className="mt-2 w-full rounded-xl border border-red-200 bg-white p-3" />
+        </label>
+        {deleteError && <p role="alert" className="rounded-xl bg-red-50 p-2 text-red-700">{deleteError}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={deleteBusy || deleteConfirmation !== deletePhrase} onClick={() => void runDelete()} className="rounded-lg bg-red-700 px-3 py-2 font-semibold text-white disabled:opacity-40">{deleteBusy ? 'جارٍ الحذف...' : 'تأكيد الحذف النهائي'}</button>
+          <button type="button" disabled={deleteBusy} onClick={() => window.history.back()} className="rounded-lg border border-slate-300 bg-white px-3 py-2">رجوع</button>
+        </div>
       </div>
-    </div>}
+    </DestructiveActionDialog>}
   </section>}{showPlans && <section dir="rtl" className="mx-4 my-4 space-y-4">
     {!isVip && <fieldset className="min-w-0 space-y-3">
       <legend className="mb-2 text-lg font-bold">باقات ال{propertyLabel}</legend>
