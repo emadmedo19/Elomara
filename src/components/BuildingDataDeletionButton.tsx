@@ -36,7 +36,7 @@ export function BuildingDataDeletionButton({ building }: { building: Building })
         </fieldset>
         {operation && <label className="block text-sm">للتأكيد اكتب: <strong>{phrase}</strong><input aria-label="تأكيد حذف بيانات العمارة" autoComplete="off" disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} className="mt-2 w-full rounded-xl border p-3"/></label>}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy || !operation || confirmation !== phrase} className="w-full rounded-xl bg-red-700 p-3 font-bold text-white disabled:opacity-40">{busy ? 'جارٍ تنفيذ العملية…' : operation === 'reset' ? 'تصفير السجلات نهائيًا' : 'حذف العمارة وكل بياناتها نهائيًا'}</button>
+        <button type="submit" disabled={busy || !operation || confirmation !== phrase} className="w-full rounded-xl bg-red-700 p-3 font-bold text-white disabled:opacity-40">{busy ? 'جارٍ تنفيذ العملية…' : operation === 'reset' ? 'تصفير السجلات' : 'حذف العمارة وكل بياناتها'}</button>
       </form>
     </DestructiveActionDialog>}
   </div>;
