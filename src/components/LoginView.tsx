@@ -229,20 +229,6 @@ export const LoginView: React.FC = () => {
               <TourHelpButton />
               <button data-tour="setup-guided" type="button" onClick={()=>setSetupOpen(true)} className="min-h-12 w-full rounded-xl bg-teal-700 p-4 font-bold text-white">أنا مدير — تسجيل عمارة أو كومباوند أو قرية</button>
               {setupOpen&&<div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-100 p-3"><BuildingSetupWizard onCancel={()=>setSetupOpen(false)} onDone={()=>setSetupOpen(false)}/></div>}
-              <details><summary className="min-h-11 cursor-pointer py-3 text-sm text-slate-500">التسجيل المباشر بدون الخطوات</summary>
-              <form data-tour="setup-manager" onSubmit={createBuilding} className="space-y-3 rounded-2xl border border-slate-200 p-4">
-                <h3 className="font-bold text-slate-800">أنا مدير عمارة — إنشاء عمارة</h3>
-                <label className="fotouh-field"><span>اسم العمارة</span><div><Building2/><input data-tour="setup-building-name" value={buildingName} onChange={e=>setBuildingName(e.target.value)} placeholder="اسم العمارة" required/></div></label>
-                <label className="fotouh-field"><span>العنوان</span><div><Building2/><input data-tour="setup-building-address" value={buildingAddress} onChange={e=>setBuildingAddress(e.target.value)} placeholder="العنوان"/></div></label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="fotouh-field"><span>عدد الشقق</span><div><Users/><input type="number" min="0" data-tour="setup-units" value={unitsCount} onChange={e=>setUnitsCount(e.target.value)}/></div></label>
-                  <label className="fotouh-field"><span>عدد الأدوار</span><div><Building2/><input type="number" min="0" value={floorsCount} onChange={e=>setFloorsCount(e.target.value)} placeholder="اختياري"/></div></label>
-                </div>
-                <label data-tour="setup-opening-balance" className="fotouh-field"><span>الرصيد الافتتاحي للخزينة (ج.م)</span><div><Wallet/><input type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01" value={openingBalance} onChange={e=>setOpeningBalance(e.target.value)} placeholder="اختياري — 0" aria-describedby="opening-balance-help"/></div></label>
-                <p id="opening-balance-help" className="text-xs leading-6 text-slate-500">المبلغ الموجود في خزينة العمارة قبل بدء استخدام التطبيق. يُحفظ مرة واحدة عند الإنشاء، ولا يُحسب ضمن تحصيل الشقق. اتركه فارغًا لو الخزينة بدون رصيد.</p>
-                <button type="submit" data-tour="setup-create-submit" disabled={busy} className="fotouh-primary-button w-full">{busy ? 'جارٍ إنشاء العمارة...' : 'إنشاء العمارة'}</button>
-              </form>
-              </details>
               <form data-tour="setup-resident" onSubmit={submitJoinRequest} className="space-y-3 rounded-2xl border border-teal-200 bg-teal-50/50 p-4">
                 <h3 className="font-bold text-slate-800">أنا ساكن — الانضمام لعمارة</h3>
                 <label className="fotouh-field"><span>كود العمارة العام</span><div><Building2/><input dir="ltr" data-tour="setup-join-code" value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder="أدخل كود العمارة"/></div></label>
