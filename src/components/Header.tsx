@@ -37,6 +37,8 @@ export const Header: React.FC<HeaderProps> = ({
   const moreItems = [
     ...(isAdmin ? [{ id: 'exceptional-collections', label: 'التحصيلات الاستثنائية', icon: Wallet }] : []),
     { id: 'polls', label: 'استطلاعات الرأي', icon: BarChart3 },
+    { id: 'fund', label: 'صندوق الطوارئ', icon: Wallet },
+    { id: 'statements', label: 'كشوف الحساب', icon: FileText },
     { id: 'reports', label: 'التقارير', icon: FileText },
     { id: 'resident', label: 'طلبات السكان والمرافق', icon: Wrench },
     { id: 'chat', label: 'المساعد الذكي', icon: Sparkles },
@@ -63,7 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
         <div className="mx-auto hidden max-w-7xl items-center justify-between px-6 pb-2 md:flex">
-          <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500"><span className="text-slate-400">المكان الحالي</span><span>/</span><span className="text-teal-800">{currentTab === 'more' ? 'المزيد' : currentTab === 'app-settings' ? 'إعدادات التطبيق' : currentTab === 'treasury-settings' ? 'الرصيد الافتتاحي ووديعة الصيانة' : activeItem?.label || 'لوحة الإدارة'}</span></div>
+          <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500"><span className="text-slate-400">المكان الحالي</span><span>/</span><span className="text-teal-800">{currentTab === 'more' ? 'المزيد' : currentTab === 'app-settings' ? 'إعدادات التطبيق' : activeItem?.label || 'لوحة الإدارة'}</span></div>
           <span className="text-[10px] text-slate-400">{isAdmin ? `مدير ال${propertyLabels[recognizedPropertyKind(currentBuilding.propertyKind)]}` : 'مستخدم'}</span>
         </div>
       </header>
@@ -71,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
       <nav aria-label="التنقل الرئيسي" className="elomara-bottom-nav fixed bottom-0 left-0 right-0 z-50 border-t border-slate-200/80 bg-white/95 px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 shadow-[0_-10px_35px_rgba(15,40,55,.10)] backdrop-blur-xl">
         <div className="mx-auto grid w-full max-w-3xl gap-1" style={{ gridTemplateColumns: `repeat(${navItems.length + 1}, minmax(0, 1fr))` }}>
           {navItems.map(item => { const Icon=item.icon; const active=currentTab===item.id; return <button key={item.id} onClick={() => onSelectTab(item.id)} aria-current={active ? 'page' : undefined} className={`relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[9px] font-bold transition sm:text-[10px] ${active ? 'bg-teal-50 text-teal-800' : 'text-slate-500 hover:bg-slate-50'}`}><span className={`settings-icon settings-icon-${item.id==='expenses'?'rose':item.id==='approvals'?'violet':item.id==='collections'?'teal':'blue'} nav-color-icon`}><Icon className={`h-5 w-5 ${active ? 'text-teal-700' : 'text-slate-500'}`} /></span><span className="w-full text-center">{item.label}</span>{active && <span className="absolute bottom-0 h-0.5 w-7 rounded-full bg-teal-600" />}</button>; })}
-          <button type="button" onClick={() => onSelectTab('more')} aria-current={['more', 'app-settings', 'treasury-settings', ...moreItems.map(item => item.id)].includes(currentTab) ? 'page' : undefined} className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[10px] font-bold ${['more', 'app-settings', 'treasury-settings', ...moreItems.map(item => item.id)].includes(currentTab) ? 'bg-teal-50 text-teal-800' : 'text-slate-500'}`}><span className="settings-icon settings-icon-blue nav-color-icon"><MoreHorizontal className="h-5 w-5"/></span><span>المزيد</span></button>
+          <button type="button" onClick={() => onSelectTab('more')} aria-current={['more', 'app-settings', ...moreItems.map(item => item.id)].includes(currentTab) ? 'page' : undefined} className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[10px] font-bold ${['more', 'app-settings', ...moreItems.map(item => item.id)].includes(currentTab) ? 'bg-teal-50 text-teal-800' : 'text-slate-500'}`}><span className="settings-icon settings-icon-blue nav-color-icon"><MoreHorizontal className="h-5 w-5"/></span><span>المزيد</span></button>
         </div>
       </nav>
     </>
