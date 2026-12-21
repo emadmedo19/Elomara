@@ -29,6 +29,10 @@ type ResidentBuilding = {
   address: string | null;
   manager_name: string | null;
   manager_phone: string | null;
+  manager2_name?: string | null;
+  manager2_phone?: string | null;
+  manager3_name?: string | null;
+  manager3_phone?: string | null;
   balance: number | null;
   monthly_target: number | null;
   reserve_fund: number | null;
@@ -59,7 +63,7 @@ async function loadAnnouncements(buildingId: string) {
   return select(fields);
 }
 
-const residentBuildingFields = 'id,name,address,manager_name,manager_phone,balance,monthly_target,reserve_fund,total_units,total_floors,collection_start_month';
+const residentBuildingFields = 'id,name,address,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone,balance,monthly_target,reserve_fund,total_units,total_floors,collection_start_month';
 
 async function loadResidentBuilding(buildingId: string) {
   const select = (fields: string) => supabase.from('buildings')
@@ -74,6 +78,12 @@ async function loadResidentBuilding(buildingId: string) {
 const money = (v: unknown) => Number(v || 0).toLocaleString('ar-EG', { maximumFractionDigits: 2 });
 const dateLabel = (v: string) => { if (!v) return '—'; const d = new Date(v.length === 10 ? `${v}T12:00:00` : v); return Number.isNaN(d.getTime()) ? v : new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: v.length > 10 ? 'short' : undefined }).format(d); };
 
+type ManagerContact = {manager_name?:string|null;manager_phone?:string|null;manager2_name?:string|null;manager2_phone?:string|null;manager3_name?:string|null;manager3_phone?:string|null};
+const managerContacts = (b: ManagerContact | null | undefined) => [
+  {name: b?.manager_name || '', phone: b?.manager_phone || ''},
+  {name: b?.manager2_name || '', phone: b?.manager2_phone || ''},
+  {name: b?.manager3_name || '', phone: b?.manager3_phone || ''},
+].filter(r => r.name.trim() || r.phone.trim());
 export const ResidentPortal: React.FC = () => {
   const { user, userProfile, signOut } = useAuth();
   const subscriptionGate = useBuildingReadOnly(userProfile?.buildingId || undefined);
@@ -402,7 +412,7 @@ export const ResidentPortal: React.FC = () => {
         </section>
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="bg-white rounded-2xl border p-4 shadow-sm"><h3 className="font-bold mb-3">آخر الإعلانات</h3>{announcements.slice(0,3).length ? announcements.slice(0,3).map(n=><div key={n.id} className="border-t py-2"><b className="text-sm">{n.title}</b><p className="text-xs text-slate-500 mt-1 line-clamp-2">{n.content}</p></div>) : <p className="text-sm text-slate-500">لا توجد إعلانات حاليًا.</p>}<button onClick={()=>navigateSettings('announcements')} className="text-teal-700 text-xs font-bold mt-2">عرض كل الإعلانات</button></div>
-          <div className="bg-white rounded-2xl border p-4 shadow-sm"><h3 className="font-bold mb-3">التواصل مع الإدارة</h3><p className="text-sm text-slate-600">{building?.manager_name || `إدارة ${propertyName}`}</p><GuardContact buildingId={userProfile.buildingId} />{building?.manager_phone ? <a className="inline-flex items-center gap-2 mt-3 rounded-xl bg-teal-50 text-teal-800 px-3 py-2 text-sm font-bold" href={`tel:${building.manager_phone}`}><Phone className="w-4 h-4"/> {building.manager_phone}</a> : <p className="text-xs text-slate-500 mt-2">يمكنك إرسال بلاغ صيانة من قسم الصيانة والبلاغات.</p>}</div>
+          <div className="bg-white rounded-2xl border p-4 shadow-sm"><h3 className="font-bold mb-3">التواصل مع الإدارة</h3>{managerContacts(building).length ? managerContacts(building).map((m, i) => <div key={i} className="border-t py-2 first:border-t-0"><b className="text-sm">{m.name || `إدارة ${propertyName}`}</b>{m.phone ? <a className="mt-1 flex items-center gap-2 text-sm font-bold text-teal-800" href={`tel:${m.phone.replace(/\s/g, '')}`}><Phone className="w-4 h-4"/><span dir="ltr">{m.phone}</span></a> : null}</div>) : <p className="text-sm text-slate-600">{`إدارة ${propertyName}`}</p>}<GuardContact buildingId={userProfile.buildingId} /></div>
         </section>
       </>}
 
@@ -501,7 +511,7 @@ export const ResidentPortal: React.FC = () => {
           <div className="rounded-xl bg-slate-50 border p-3"><p className="text-xs text-slate-500">صندوق الاحتياطي</p><b>{money(building?.reserve_fund)} جنيه</b></div>
         </div>
         <div><p className="text-xs text-slate-500">العنوان</p><p className="font-semibold mt-1">{building?.address || 'غير مسجل'}</p></div>
-        <div data-tour="resident-contacts" className="rounded-xl bg-teal-50 border border-teal-100 p-4"><p className="text-sm font-bold text-teal-900">التواصل مع الإدارة</p><p className="text-sm text-teal-800 mt-1">{building?.manager_name || `إدارة ${propertyName}`}</p><GuardContact buildingId={userProfile.buildingId} />{building?.manager_phone ? <a href={`tel:${building.manager_phone}`} className="inline-flex items-center gap-2 mt-2 text-sm font-bold text-teal-800"><Phone className="w-4 h-4"/>{building.manager_phone}</a> : <p className="text-xs text-teal-700 mt-1">رقم التواصل غير متاح حاليًا.</p>}</div>
+        <div data-tour="resident-contacts" className="rounded-xl bg-teal-50 border border-teal-100 p-4"><p className="text-sm font-bold text-teal-900">التواصل مع الإدارة</p>{managerContacts(building).length ? <div className="mt-1">{managerContacts(building).map((m, i) => <div key={i} className="flex items-center gap-3 border-t border-teal-100 py-2 first:border-t-0"><span className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-xl border border-white/60 bg-[#d9f6ee] text-[#169e8d]"><Phone className="h-[18px] w-[18px]"/></span><span className="min-w-0 flex-1"><strong className="block truncate text-[12.5px] font-bold text-teal-900">{m.name || `إدارة ${propertyName}`}</strong>{m.phone ? <small dir="ltr" className="block text-[11px] text-teal-800">{m.phone}</small> : null}</span>{m.phone ? <a href={`tel:${m.phone.replace(/\s/g, '')}`} className="shrink-0 rounded-xl bg-teal-50 px-2.5 py-1.5 text-[11px] font-bold text-teal-800">اتصال</a> : null}</div>)}</div> : <p className="text-xs text-teal-700 mt-1">رقم التواصل غير متاح حاليًا.</p>}<GuardContact buildingId={userProfile.buildingId} /></div>
         <p className="text-[11px] text-slate-500">المعلومات المعروضة هنا تعريفية فقط. التقارير المالية التفصيلية وبيانات {unitLabels.plural} الأخرى متاحة للإدارة وحدها.</p>
       </section>}
     </main>

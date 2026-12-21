@@ -78,7 +78,7 @@ def walk_sections(page,width,height):
     return total
 
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+    browser=p.chromium.launch(executable_path=os.environ.get('ELOMARA_TEST_CHROMIUM','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
     for width,height in [(390,640),(1280,900)]:
         if os.environ.get('TOUR_WIDTH') and int(os.environ['TOUR_WIDTH']) != width: continue
         for journey in ['أنا مدير عمارة','أنا ساكن أو عضو']:
@@ -109,8 +109,21 @@ with sync_playwright() as p:
         assert walk(page,width,height)==5
         assert page.evaluate('window.mock.calls')==0
         page.get_by_role('button',name='+ إضافة أول عمارة',exact=True).click()
-        page.get_by_placeholder('اكتب اسم العمارة').fill('عمارة الجولة')
-        page.get_by_role('button',name='إضافة العمارة',exact=True).click()
+        page.get_by_role('button',name='تسجيل عقار جديد',exact=False).click()
+        page.get_by_placeholder('مثال: برج الياسمين 7').fill('عمارة الجولة')
+        page.get_by_placeholder('الحي، المدينة').fill('القاهرة')
+        page.get_by_label('عدد شقق',exact=True).fill('4')
+        page.get_by_label('عدد الأدوار',exact=True).fill('2')
+        page.get_by_label('اسم المدير 1',exact=True).fill('مدير الاختبار')
+        page.get_by_label('موبايل المدير 1',exact=True).fill('01000000000')
+        page.get_by_role('button',name='التالي',exact=True).click()
+        page.get_by_label('الاشتراك الشهري لكل شقة (ج.م)',exact=True).fill('1200')
+        page.get_by_role('button',name='التالي',exact=True).click()
+        page.get_by_role('button',name='التالي',exact=True).click()
+        page.get_by_label('الموجود حاليًا في خزينة العمارة (ج.م)',exact=True).fill('0')
+        page.get_by_role('button',name='التالي',exact=True).click()
+        page.get_by_label('راجعت مدفوعات الشقق ورصيد الخزينة وأؤكد صحتها').check()
+        page.get_by_role('button',name='حفظ وبدء الاستخدام',exact=True).click()
         expect(page.locator('[data-app-tour]')).to_have_count(0)
         page.get_by_role('button',name='المزيد',exact=True).click()
         page.get_by_role('button',name='دليل التطبيق',exact=True).click()
@@ -120,7 +133,10 @@ with sync_playwright() as p:
         assert walk(page,width,height)==5
         page.get_by_role('button',name='دليل التطبيق',exact=True).click()
         total=walk_sections(page,width,height)
-        assert total==41,total
+        # 39 not 41: the two «إعدادات الخزينة» coachmarks were removed from the manager tour.
+        # Those fields now sit behind «إعدادات الأرصدة والحسابات القديمة» inside the setup
+        # wizard's البداية step, which the tour cannot open on its own.
+        assert total==39,total
         assert page.evaluate('window.mock.calls')==1
         assert not page.evaluate("window.mock.rpcCalls.some(c=>/^(set_|delete_|update_|submit_|vote_)/.test(c.name))")
         # Every automatically opened real dialog must be closed without saving.

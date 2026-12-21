@@ -18,7 +18,6 @@ interface BuildingManagementModalProps {
   onSelectBuilding?: (building: Building) => void;
   onAddBuilding?: (newBuilding: Omit<Building, 'id'>, finance?: BuildingFinanceDraft) => Promise<void>;
   onUpdateBuilding: (id: string, updatedBuilding: Partial<Building>, finance?: BuildingFinanceDraft) => Promise<void>;
-  onDeleteBuilding?: (id: string) => void;
   onRefreshData?: () => Promise<void>;
 }
 
@@ -26,7 +25,7 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
   isOpen, onClose, buildings = [], currentBuilding, onAddBuilding, onUpdateBuilding, onRefreshData,
 }) => {
   const isNewBuilding = buildings.length === 0;
-  const [guidedSetup,setGuidedSetup]=useState(false);
+  const [guidedSetup,setGuidedSetup]=useState(true);const [guidedKind,setGuidedKind]=useState<'edit'|'guided'>('edit');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [name, setName] = useState('');
@@ -202,7 +201,28 @@ export const BuildingManagementModal: React.FC<BuildingManagementModalProps> = (
   const field = 'w-full bg-white text-slate-900 placeholder:text-slate-400 text-sm px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500';
   const label = 'block text-xs font-bold text-slate-700 mb-1.5';
 
-  if(guidedSetup)return <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-100 p-3"><BuildingSetupWizard buildingId={isNewBuilding?undefined:currentBuilding.id} onCancel={()=>setGuidedSetup(false)} onDone={()=>{setGuidedSetup(false);void onRefreshData?.();onClose();}}/></div>;
+  if(isNewBuilding||guidedSetup)return <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-100 p-3"><BuildingSetupWizard
+    buildingId={isNewBuilding?undefined:currentBuilding.id}
+    editMode={!isNewBuilding&&guidedKind==='edit'}
+    currentBalance={Number(currentBuilding.balance||0)}
+    onSaveEdit={async payload=>{
+      const data={name:payload.name,propertyKind:payload.propertyKind,address:payload.address,totalFloors:payload.totalFloors,totalUnits:payload.totalUnits,balance:0,applyMonthlyFeeToAll:payload.applyMonthlyFeeToAll,monthlyTarget:payload.monthlyTarget,
+        collectionStartMonth:currentBuilding.collectionStartMonth,
+        historicalExpensesTotal:financialSnapshot?.expenses??currentBuilding.historicalExpensesTotal??0,
+        historicalExceptionalCollectionsTotal:financialSnapshot?.exceptional??currentBuilding.historicalExceptionalCollectionsTotal??0,
+        reserveFund:financialSnapshot?.reserveFund??currentBuilding.reserveFund??0,
+        managerName:payload.managers[0]?.name||'',managerPhone:payload.managers[0]?.phone||'',
+        manager2Name:payload.managers[1]?.name||'',manager2Phone:payload.managers[1]?.phone||'',
+        manager3Name:payload.managers[2]?.name||'',manager3Phone:payload.managers[2]?.phone||''};
+      await onUpdateBuilding(currentBuilding.id,data,undefined);
+      if(payload.residents.length)await supabase.rpc('set_building_resident_contacts',{p_building_id:currentBuilding.id,p_rows:payload.residents});
+      void onRefreshData?.();
+    }}
+    onReloadBalances={()=>{void onRefreshData?.();}}
+    onOpenFinancials={()=>setGuidedSetup(false)}
+    onGuidedSetup={()=>setGuidedKind('guided')}
+    onCancel={()=>{if(isNewBuilding||guidedKind==='guided'){if(isNewBuilding)onClose();else setGuidedSetup(false);return;}onClose();}}
+    onDone={()=>{void onRefreshData?.();onClose();}}/>{!isNewBuilding&&guidedKind==='edit'&&<div className="mx-auto mt-3 w-full max-w-xl rounded-2xl bg-white p-4"><BuildingDataDeletionButton building={currentBuilding}/></div>}</div>;
   return (
     <div className="fixed inset-0 z-50 bg-[#0f2537]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
       <div className="bg-white text-slate-800 rounded-3xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
