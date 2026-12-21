@@ -1,9 +1,9 @@
 export type TourMode = 'setup' | 'empty-manager' | 'manager' | 'resident';
 export type TourDialog = 'building' | 'first-building' | 'apartment' | 'payment' | 'expense' | 'service';
 export type TourStep = { title: string; body: string; section: string; target?: string; page?: string; dialog?: TourDialog };
-export const tourDialogs: Record<TourDialog,{open:string;root:string;close:string}> = {
+export const tourDialogs: Record<TourDialog,{open:string;then?:string;root:string;close:string}> = {
   building:{open:'manager-buildings',root:'building-form',close:'building-close'},
-  'first-building':{open:'create-building',root:'building-form',close:'building-close'},
+  'first-building':{open:'create-building',then:'setup-choose-new',root:'building-form',close:'building-close'},
   apartment:{open:'collections-add',root:'apartment-form',close:'apartment-close'},
   payment:{open:'collections-pay',root:'payment-form',close:'payment-close'},
   expense:{open:'expenses-add',root:'expense-form',close:'expense-close'},
@@ -49,8 +49,6 @@ export const tourSteps: Record<TourMode,TourStep[]> = {
     s('المصروفات','توثيق المصروف','ده زر التسجيل الفعلي. راجع التفاصيل قبل استخدامه؛ الجولة لا تحفظ مصروفات ولا تشغّل قراءة الفواتير.','expense-save','expenses','expense'),
     s('تحصيل استثنائي','عنوان التحصيل المطلوب','هنا اسم التحصيل، زي إصلاح الواجهة. حدد المبلغ والشقق المستهدفة والموعد من النموذج قبل الإنشاء.','exceptional-title','exceptional-collections'),
     s('التقارير','تقارير العمارة وكشوف الحساب','دي شاشة التقارير الفعلية. راجع المؤشرات والفترات المتاحة، واستخدم خيارات كشف الحساب أو PDF حسب احتياجك.','reports-page','reports'),
-    s('إعدادات الخزينة','الرصيد الافتتاحي','الرصيد المبدئي موجود مع الأرصدة السابقة في بيانات العمارة. التحصيلات والمصروفات السابقة تُسوّى منفصلة عنه، ويظهر صافي الخزينة قبل الحفظ.','treasury-opening','more','building'),
-    s('إعدادات الخزينة','رصيد صندوق الطوارئ','هنا رصيد صندوق الطوارئ في نفس الصفحة. يُحفظ مبلغًا مخصصًا منفصلًا عن التحصيل. الجولة لا تغيّر الأرصدة ولا تضغط حفظ.','treasury-reserve','more','building'),
     s('الصيانة والمرافق','متابعة شؤون السكان','هنا بوابة الساكن والمرافق الخاصة بالإدارة، ومنها تتابع الطلبات والخدمات المتاحة لعمارتك.','manager-page','resident'),
     s('التصويت','اكتب موضوع الاستطلاع','اكتب سؤالًا واضحًا للسكان هنا. في الخانات اللي بعده تقدر تضيف تفاصيل القرار.','poll-question','polls'),
     s('التصويت','خيارات التصويت وموعد الإغلاق','اكتب كل اختيار في سطر منفصل، وحدد موعد الانتهاء قبل نشر الاستطلاع. مش هننشئ تصويتًا في الجولة.','poll-options','polls'),
