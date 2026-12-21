@@ -8,8 +8,8 @@ import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 // existing call sites keep reading clearly.
 export const isNeonBackend = true;
 export const isNeonCandidate = import.meta.env.VITE_NEON_CANDIDATE === 'true';
-export const neonAuthUrl = (import.meta.env.VITE_NEON_AUTH_URL || 'https://ep-steep-block-ber4eqqk.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth');
-const dataUrl = (import.meta.env.VITE_NEON_DATA_API_URL || 'https://ep-steep-block-ber4eqqk.apirest.c-9.us-east-2.aws.neon.tech/neondb/rest/v1');
+export const neonAuthUrl = 'https://ep-divine-water-bealxblt.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth';
+const dataUrl = 'https://ep-divine-water-bealxblt.apirest.c-9.us-east-2.aws.neon.tech/neondb/rest/v1';
 const functionsUrl = (import.meta.env.VITE_NEON_FUNCTIONS_URL || '').replace(/\/+$/, '');
 let ready: Promise<void> | undefined;
 let readSessionRefresh: Promise<NativeSession | null> | undefined;
