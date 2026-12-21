@@ -192,22 +192,22 @@ export function BuildingSetupWizard({buildingId,editMode,currentBalance,onSaveEd
     <h2 ref={headingRef} tabIndex={-1} className="m-0 text-[19px] font-black text-[#0c2850] outline-none">{!mode?'ابدأ حسابات عقارك':WSTEPS[step]}</h2>
     <p className="m-0 mt-1 text-[11.5px] text-slate-500">{!mode?'اختار طريقة البداية، وهنمشي معاك خطوة بخطوة.':WSUBS[step]}</p>
    </div>
-   <button type="button" disabled={busy} onClick={onCancel} aria-label="إغلاق" className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-slate-100 text-slate-500"><X className="h-4 w-4"/></button>
+   <button data-tour="building-close" type="button" disabled={busy} onClick={onCancel} aria-label="إغلاق" className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-slate-100 text-slate-500"><X className="h-4 w-4"/></button>
   </div>
   {loading?<p role="status">جارٍ تحميل بيانات العمارة...</p>:<>
-  {blocked?null:!mode?<div className="space-y-3"><button type="button" onClick={()=>{setMode('new');setError('');}} className="w-full rounded-2xl border border-teal-200 bg-teal-50 p-5 text-right"><strong className="block text-lg text-teal-800">تسجيل عقار جديد</strong><span className="mt-2 block text-sm">اختار عمارة أو كومباوند أو قرية، وابدأ الاشتراكات من الشهر الحالي.</span></button><button type="button" onClick={()=>{setMode('transfer');setError('');}} className="w-full rounded-2xl border border-sky-200 bg-sky-50 p-5 text-right"><strong className="block text-lg text-sky-900">نقل حسابات عمارتك</strong><span className="mt-2 block text-sm">سجّل الشهور والمدفوعات القديمة لكل شقة، ثم رصيد الخزينة الحالي.</span></button></div>:<>
+  {blocked?null:!mode?<div className="space-y-3"><button data-tour="setup-choose-new" type="button" onClick={()=>{setMode('new');setError('');}} className="w-full rounded-2xl border border-teal-200 bg-teal-50 p-5 text-right"><strong className="block text-lg text-teal-800">تسجيل عقار جديد</strong><span className="mt-2 block text-sm">اختار عمارة أو كومباوند أو قرية، وابدأ الاشتراكات من الشهر الحالي.</span></button><button type="button" onClick={()=>{setMode('transfer');setError('');}} className="w-full rounded-2xl border border-sky-200 bg-sky-50 p-5 text-right"><strong className="block text-lg text-sky-900">نقل حسابات عمارتك</strong><span className="mt-2 block text-sm">سجّل الشهور والمدفوعات القديمة لكل شقة، ثم رصيد الخزينة الحالي.</span></button></div>:<>
   <div className="flex gap-[5px]" aria-label="تقدم التسجيل">{[0,1,2,3,4].map(n=><div key={n} className="flex-1"><div className={`h-1 rounded-full ${step>=n?'bg-teal-700':'bg-slate-200'}`}/><p className={`m-0 mt-1.5 text-[9px] font-extrabold ${step>=n?'text-teal-700':'text-slate-400'}`}>{WSTEPS[n]}</p></div>)}</div>
   <fieldset disabled={frozen} className="space-y-3 disabled:opacity-70">
-  {step===0&&<>
+  {step===0&&<div data-tour="building-form">
    <div className={wCard}>
     <span className={wLabel}>نوع العقار</span>
     <div className="flex gap-1 rounded-xl bg-[#eef2f7] p-1" role="group" aria-label="نوع العقار">
      {([['building','عمارة سكنية'],['compound','كومباوند'],['village','فيلات']] as const).map(([k,l])=><button key={k} type="button" aria-pressed={propertyKind===k} onClick={()=>{setPropertyKind(k as PropertyKind);setConfirmed(false);}} className={`min-h-10 flex-1 rounded-[9px] px-1 text-[12px] font-bold transition ${propertyKind===k?'bg-white text-[#0b2850] shadow-[0_2px_6px_#12345a14]':'text-slate-500'}`}>{l}</button>)}
     </div>
-    <label className="mt-3 block"><span className={wLabel}>{propertyKind==='building'?'اسم العمارة':propertyKind==='village'?'اسم القرية':'اسم المجمع'}</span><input className={wInput} value={name} onChange={e=>setName(e.target.value)} placeholder="مثال: برج الياسمين 7"/></label>
-    <label className="mt-3 block"><span className={wLabel}>العنوان</span><input className={wInput} value={address} onChange={e=>setAddress(e.target.value)} placeholder="الحي، المدينة"/></label>
+    <label className="mt-3 block"><span className={wLabel}>{propertyKind==='building'?'اسم العمارة':propertyKind==='village'?'اسم القرية':'اسم المجمع'}</span><input data-tour="building-name" className={wInput} value={name} onChange={e=>setName(e.target.value)} placeholder="مثال: برج الياسمين 7"/></label>
+    <label className="mt-3 block"><span className={wLabel}>العنوان</span><input data-tour="building-address" className={wInput} value={address} onChange={e=>setAddress(e.target.value)} placeholder="الحي، المدينة"/></label>
     <div className="mt-3 grid grid-cols-2 gap-2.5">
-     <label className="block"><span className={wLabel}>عدد {unitPlural}</span><input className={wInput} type="number" min="1" max="10000" disabled={!!buildingId&&units.length>0} value={count} onChange={e=>setCount(e.target.value)} placeholder="24"/></label>
+     <label className="block"><span className={wLabel}>عدد {unitPlural}</span><input data-tour="building-units" className={wInput} type="number" min="1" max="10000" disabled={!!buildingId&&units.length>0} value={count} onChange={e=>setCount(e.target.value)} placeholder="24"/></label>
      <label className="block"><span className={wLabel}>{propertyKind==='building'?'عدد الأدوار':'عدد الأدوار (استخدم 1 للفيلات)'}</span><input className={wInput} type="number" min="1" max="100" value={floors} onChange={e=>setFloors(e.target.value)} placeholder="7"/></label>
     </div>
     <p className="m-0 mt-2.5 text-[11px] leading-6 text-slate-400">كل الحقول هنا مطلوبة. تقدر تعدلها بعدين من إعدادات العمارة.</p>
@@ -218,13 +218,13 @@ export function BuildingSetupWizard({buildingId,editMode,currentBalance,onSaveEd
     {managers.map((m,i)=><div key={i} className="mt-3">
       <span className={wLabel}>{i===0?'مدير العمارة (مطلوب)':'مدير إضافي '+i+' (اختياري)'}</span>
       <div className="grid grid-cols-2 gap-2">
-       <input className={wInput} value={m.name} aria-label={'اسم المدير '+(i+1)} onChange={e=>setManager(i,'name',e.target.value)} placeholder="الاسم"/>
+       <input data-tour={i===0?'building-manager':undefined} className={wInput} value={m.name} aria-label={'اسم المدير '+(i+1)} onChange={e=>setManager(i,'name',e.target.value)} placeholder="الاسم"/>
        <input className={wInput} value={m.phone} inputMode="tel" dir="ltr" aria-label={'موبايل المدير '+(i+1)} onChange={e=>setManager(i,'phone',e.target.value)} placeholder="01xxxxxxxxx"/>
       </div>
     </div>)}
    </section>
    {buildingId&&<p className="m-0 text-xs text-amber-800">النقل متاح قبل تسجيل العمليات المالية أو بعد تصفيرها. الاشتراك المكتوب سيطبق على الشقق الحالية عند تأكيد الحفظ.</p>}
-  </>}
+  </div>}
   {step===1&&<>
    <section className={wCard}>
     <label className="block"><span className={wLabel}>الاشتراك الشهري لكل {unitLabel} (ج.م)</span><input className={wInput} type="number" min="0.01" step="0.01" value={fee} onChange={e=>setFee(e.target.value)} placeholder="1200"/></label>
