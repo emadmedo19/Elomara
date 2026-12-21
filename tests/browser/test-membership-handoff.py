@@ -1,22 +1,43 @@
+import os
 import sys
 from playwright.sync_api import sync_playwright,expect
+
+def fill_new_building(page,name,units='4',floors='2'):
+ # Walk the five-step setup wizard the way a person does: type, then name and address,
+ # the unit and floor pair, the manager pair, the monthly subscription, no exceptional
+ # collection, the opening cash, then confirm and save.
+ page.get_by_role('button',name='تسجيل عقار جديد',exact=False).click()
+ page.get_by_placeholder('مثال: برج الياسمين 7').fill(name)
+ page.get_by_placeholder('الحي، المدينة').fill('القاهرة')
+ page.get_by_label('عدد شقق',exact=True).fill(units)
+ page.get_by_label('عدد الأدوار',exact=True).fill(floors)
+ page.get_by_label('اسم المدير 1',exact=True).fill('مدير الاختبار')
+ page.get_by_label('موبايل المدير 1',exact=True).fill('01000000000')
+ page.get_by_role('button',name='التالي',exact=True).click()
+ page.get_by_label('الاشتراك الشهري لكل شقة (ج.م)',exact=True).fill('1200')
+ page.get_by_role('button',name='التالي',exact=True).click()
+ page.get_by_role('button',name='التالي',exact=True).click()
+ page.get_by_label('الموجود حاليًا في خزينة العمارة (ج.م)',exact=True).fill('0')
+ page.get_by_role('button',name='التالي',exact=True).click()
+ page.get_by_label('راجعت مدفوعات الشقق ورصيد الخزينة وأؤكد صحتها').check()
+ page.get_by_role('button',name='حفظ وبدء الاستخدام',exact=True).click()
+
 with sync_playwright() as p:
- b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+ b=p.chromium.launch(executable_path=os.environ.get('ELOMARA_TEST_CHROMIUM','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
  for scenario in ['normal','race','early-race','error','pending','hang','switch','switch-inflight','autounits']:
   page=b.new_page(viewport={'width':390,'height':844});navigations=[];page.on('framenavigated',lambda frame:navigations.append(frame.url) if frame==page.main_frame else None)
-  page.add_init_script("""const timer=setTimeout;window.setTimeout=(fn,ms,...args)=>timer(fn,ms===5600?0:ms===7000?50:ms,...args);window.falseOnboarding=false;new MutationObserver(()=>{if(window.mock?.created&&document.body?.textContent.includes('اختار طريقة البدء'))window.falseOnboarding=true}).observe(document,{childList:true,subtree:true});""")
+  page.add_init_script("""const timer=setTimeout;window.setTimeout=(fn,ms,...args)=>timer(fn,ms===5600?0:ms===7000?50:ms,...args);window.falseOnboarding=false;new MutationObserver(()=>{/* Ignore the body while the setup wizard overlay is open: the login screen behind it still contains 'اختار طريقة البدء' for the moment between saving and the membership handoff, which is a correct flow. The flag still trips if the app ever comes back to onboarding without the wizard open. */if(window.mock?.created&&!document.querySelector('[data-building-setup]')&&document.body?.textContent.includes('اختار طريقة البدء'))window.falseOnboarding=true}).observe(document,{childList:true,subtree:true});""")
   page.goto((sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:5188')+'/?scenario='+scenario)
   page.wait_for_function("window.mock?.fixture==='elomara-membership-fixture-v1'")
   if scenario=='pending':
-   page.get_by_text('التسجيل المباشر بدون الخطوات',exact=True).click()
-   page.get_by_placeholder('اسم العمارة',exact=True).fill('عمارة جديدة')
-   page.get_by_role('button',name='إنشاء العمارة',exact=True).click()
+   page.get_by_role('button',name='أنا مدير — تسجيل عمارة أو كومباوند أو قرية',exact=True).click()
+   fill_new_building(page,'عمارة جديدة')
   else:
    page.get_by_role('button',name='+ إضافة أول عمارة',exact=True).click()
-   page.get_by_placeholder('اكتب اسم العمارة').fill('عمارة بعد الحذف')
    if scenario=='autounits':
-    page.locator('form input').nth(2).fill('4');page.locator('form input').nth(3).fill('14')
-   page.get_by_role('button',name='إضافة العمارة',exact=True).click()
+    fill_new_building(page,'عمارة بعد الحذف',units='14',floors='4')
+   else:
+    fill_new_building(page,'عمارة بعد الحذف')
   if scenario=='switch-inflight':
    page.wait_for_function('window.mock.created&&window.authState.loading')
    page.evaluate("window.mock.emit('SIGNED_IN',{id:'other',email:'other@example.invalid',user_metadata:{}})")
