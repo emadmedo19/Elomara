@@ -138,7 +138,12 @@ export function AppTour({mode,onNavigate,currentPage}:{mode:TourMode;onNavigate?
       if(step.dialog){
         const config=tourDialogs[step.dialog];
         let root=find(config.root);
-        if(!root){const opener=await waitFor(config.open);if(!active)return;opener?.click();root=await waitFor(config.root);}
+        if(!root){
+          const opener=await waitFor(config.open);if(!active)return;opener?.click();root=await waitFor(config.root);
+          // The create button now opens the setup wizard on its mode chooser; when the
+          // step needs the first building form, take the new-building path too.
+          if(!root&&config.then){const next=await waitFor(config.then);if(!active)return;next?.click();root=await waitFor(config.root);}
+        }
         if(!active)return;
         if(root&&owned.current?.root!==root){owned.current={kind:step.dialog,root};dirty.current=false;}
       }
