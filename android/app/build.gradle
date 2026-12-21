@@ -29,9 +29,8 @@ if (googleServicesConfig.exists()) {
 android {
     namespace = "app.bunyan.residential"
     compileSdk = rootProject.ext.compileSdkVersion
-    buildToolsVersion "36.0.0"
     defaultConfig {
-        applicationId "app.bunyan.residential.preview"
+        applicationId "app.bunyan.residential"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode effectiveVersionCode
