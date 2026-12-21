@@ -248,7 +248,7 @@ export function MoreView({ items, buildingId, propertyKind = 'building', onBack,
   useAndroidBackLayer(ownerOpen || showPlans, back);
   return <SettingsPage tourTarget="more-page" title={ownerOpen ? "إدارة اشتراكات المنصة" : showPlans ? "الاشتراك والباقات" : "المزيد"} onBack={back} subpage={ownerOpen || showPlans}>{!ownerOpen && !showPlans && <div className="px-4 pb-3"><TourHelpButton /></div>}{!ownerOpen && !showPlans && <div className="space-y-4">
     {[
-      { title: 'الحسابات والتقارير', ids: ['exceptional','reports'] },
+      { title: 'الحسابات والتقارير', ids: ['exceptional','reports','fund','statements'] },
       { title: 'خدمات السكان', ids: ['services','polls','maintenance','bookings','announcements','building'] },
       { title: 'أدوات مساعدة', ids: ['chat','studio'] },
       { title: `إدارة ال${propertyLabel}`, ids: ['buildings','building-settings'] },
