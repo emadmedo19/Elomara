@@ -47,3 +47,10 @@ allprojects {
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
+
+subprojects { subproject ->
+    afterEvaluate {
+        def androidExt = subproject.extensions.findByName("android")
+        if (androidExt != null) { androidExt.buildToolsVersion = "36.0.0" }
+    }
+}
