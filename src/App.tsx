@@ -44,6 +44,8 @@ import {BuildingSetupWizard} from './components/BuildingSetupWizard';
 import { BuildingManagementModal } from './components/BuildingManagementModal';
 import { SettingsModal } from './components/SettingsModal';
 import { MoreView } from './components/MoreView';
+import { FundView } from './components/FundView';
+import { StatementsView } from './components/StatementsView';
 import { ServiceDirectory } from './components/ServiceDirectory';
 import { AppPreferencesView } from './components/AppPreferencesView';
 import type { BuildingFinanceDraft } from './services/buildingFinancialSettings';
@@ -83,7 +85,7 @@ type BuildingRow = {
 // Legacy Supabase installations do not have the Neon-only property_kind column.
 const buildingSelectFields: string = `id,name,address,total_units,total_floors,${isNeonBackend ? 'property_kind,' : ''}balance,collection_start_month,historical_expenses_total,historical_exceptional_collections_total,monthly_target,reserve_fund,manager_name,manager_phone,manager2_name,manager2_phone,manager3_name,manager3_phone`;
 
-const managerTabs = ['dashboard', 'collections', 'expenses', 'reports', 'resident', 'chat', 'image-studio', 'approvals', 'polls', 'exceptional-collections', 'services', 'more', 'app-settings', 'treasury-settings'];
+const managerTabs = ['dashboard', 'collections', 'expenses', 'reports', 'resident', 'chat', 'image-studio', 'approvals', 'polls', 'exceptional-collections', 'services', 'more', 'app-settings'];
 // The intro runs once per app launch. It stays fully animated for whoever wants
 // to watch it, but a tap anywhere (or the skip button) ends it immediately, and
 // a reload in the same session does not replay it.
@@ -626,13 +628,6 @@ function AppContent() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [isBuildingModalOpen, isSettingsModalOpen, isAddExpenseModalOpen, isPdfModalOpen, currentTab]);
 
-  useEffect(()=>{
-    if(currentTab!=='treasury-settings'||!isAdmin)return;
-    setCurrentTabState('more');setIsBuildingModalOpen(true);
-    const url=new URL(window.location.href);url.searchParams.set('tab','more');
-    window.history.replaceState(window.history.state,'',url);
-  },[currentTab,isAdmin]);
-
   // 7. BUILDINGS CRUD
   const handleAddBuilding = async (newBldData: Omit<Building, 'id'>, finance?: BuildingFinanceDraft) => {
     if (!user || !isAdmin) throw new Error('لا توجد صلاحية لإضافة عمارة.');
@@ -711,40 +706,6 @@ function AppContent() {
     showToast('تم تحديث بيانات العمارة والشقق والحسابات بنجاح!');
   };
 
-  const handleDeleteBuilding = (id: string) => {
-    if (buildings.length <= 1) {
-      showToast('لا يمكن حذف العمارة الوحيدة المتبقية في النظام.', 'error');
-      return;
-    }
-
-    const bldToDelete = buildings.find((b) => b.id === id);
-    const updatedBuildings = buildings.filter((b) => b.id !== id);
-    setBuildings(updatedBuildings);
-    saveStoredBuildings(updatedBuildings);
-
-    // Clean up associated apartments, payments, and expenses to prevent orphaned records
-    const updatedApartments = apartments.filter((a) => a.buildingId !== id);
-    setApartments(updatedApartments);
-    saveStoredApartments(updatedApartments);
-
-    const updatedPayments = payments.filter((p) => p.buildingId !== id);
-    setPayments(updatedPayments);
-    saveStoredPayments(updatedPayments);
-
-    const updatedExpenses = expenses.filter((e) => e.buildingId !== id);
-    setExpenses(updatedExpenses);
-    saveStoredExpenses(updatedExpenses);
-
-    // If deleted building was active, switch to first available building
-    if (currentBuildingId === id) {
-      const nextBuilding = updatedBuildings[0];
-      if (nextBuilding) {
-        handleSelectBuilding(nextBuilding);
-      }
-    }
-
-    showToast(`تم حذف عمارة "${bldToDelete?.name || ''}" وبياناتها المرتبطة بنجاح.`);
-  };
 
   // 8. APARTMENTS CRUD
   const handleAddApartment = async (newAptData: Omit<Apartment, 'id'>) => {
@@ -1368,6 +1329,22 @@ function AppContent() {
       building_id: currentBuilding.id, setting_key: 'general', setting_value: sharedSettings, updated_by: user.id,
     }, { onConflict: 'building_id,setting_key' });
     if (error) { showToast('تعذرت مزامنة الإعدادات: ' + error.message, 'error'); return false; }
+    // buildings.manager_* is what every screen reads: keep it in step with the settings form.
+    const managerName = (newSettings.managerName || '').trim();
+    const managerPhone = (newSettings.managerPhone || '').trim();
+    const current = buildings.find(b => b.id === currentBuilding.id);
+    if (current && (managerName !== (current.managerName || '') || managerPhone !== (current.managerPhone || ''))) {
+      const { error: managerError } = await supabase.from('buildings').update({ manager_name: managerName, manager_phone: managerPhone }).eq('id', currentBuilding.id);
+      if (managerError) showToast('حُفظت الإعدادات، لكن بيانات مدير العمارة لم تُحدَّث: ' + managerError.message, 'error');
+      setBuildings(rows => rows.map(b => b.id === currentBuilding.id ? { ...b, managerName, managerPhone } : b));
+    }
+    // collectionDay lives in one place: the reminders setting that the app actually reads.
+    if (newSettings.collectionDay) {
+      const { data: reminderRow } = await supabase.from('app_settings').select('setting_value').eq('building_id', currentBuilding.id).eq('setting_key', 'collection_reminders').maybeSingle();
+      const reminderValue = { ...((reminderRow?.setting_value as Record<string, unknown> | null) || {}), day: Number(newSettings.collectionDay) || 1 };
+      const { error: reminderError } = await supabase.from('app_settings').upsert({ building_id: currentBuilding.id, setting_key: 'collection_reminders', setting_value: reminderValue, updated_by: user.id }, { onConflict: 'building_id,setting_key' });
+      if (reminderError) showToast('حُفظت الإعدادات، لكن يوم التحصيل لم يُحدَّث: ' + reminderError.message, 'error');
+    }
     setSettings(newSettings);
     saveStoredSettings(newSettings);
     window.dispatchEvent(new Event('elomara-building-settings-updated'));
@@ -1548,7 +1525,6 @@ function AppContent() {
           onAddBuilding={handleAddBuilding}
           onUpdateBuilding={handleUpdateBuilding}
           onRefreshData={refreshAppData}
-          onDeleteBuilding={handleDeleteBuilding}
         />
       </div>
     );
@@ -1609,6 +1585,8 @@ function AppContent() {
             ...(isAdmin ? [{ id: 'exceptional', label: 'التحصيلات الاستثنائية', icon: Wallet, tone: 'teal' as const, onClick: () => setCurrentTab('exceptional-collections') }] : []),
             { id: 'services', label: 'دليل الخدمات وأرقام الفنيين', icon: Wrench, tone: 'teal', onClick: () => setCurrentTab('services') },
             { id: 'polls', label: 'استطلاعات الرأي', icon: BarChart3, tone: 'violet', onClick: () => setCurrentTab('polls') },
+            { id: 'fund', label: 'صندوق الطوارئ', icon: Wallet, tone: 'violet', onClick: () => setCurrentTab('fund') },
+            { id: 'statements', label: 'كشوف الحساب', icon: FileText, tone: 'blue', onClick: () => setCurrentTab('statements') },
             { id: 'reports', label: 'التقارير', icon: FileText, onClick: () => setCurrentTab('reports') },
             { id: 'maintenance', label: 'طلبات السكان والمرافق', icon: Wrench, tone: 'gold', count: unreadTicketCount, onClick: () => setCurrentTab('resident') },
             { id: 'chat', label: 'المساعد الذكي', icon: Sparkles, tone: 'violet', onClick: () => setCurrentTab('chat') },
@@ -1679,6 +1657,8 @@ function AppContent() {
             />
           )}
 
+          {currentTab === 'fund' && <FundView building={currentBuilding} onBack={() => goBack('more')} />}
+          {currentTab === 'statements' && <StatementsView building={currentBuilding} apartments={apartments} payments={payments} expenses={expenses} onBack={() => goBack('more')} />}
           {currentTab === 'reports' && (
             <ReportsView key={currentBuilding.id}
               building={currentBuilding}
@@ -1750,7 +1730,6 @@ function AppContent() {
         onAddBuilding={handleAddBuilding}
         onUpdateBuilding={handleUpdateBuilding}
         onRefreshData={refreshAppData}
-        onDeleteBuilding={handleDeleteBuilding}
       />
 
       {/* Settings Modal (Building & App Preferences) */}
