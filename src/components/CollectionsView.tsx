@@ -1,5 +1,6 @@
 import { useAndroidBackLayer } from '../hooks/useAndroidBack';
 import {requestPaymentReceipt} from '../services/paymentReceipts';
+import { normalizeEgyptianMobile } from '../services/phoneNumbers';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -94,6 +95,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     (p) => !p.isAssessment && (!p.buildingId || p.buildingId === currentBuilding.id)
   );
 
+
   // Filter audit logs by current building
   const buildingAuditLogs = auditLogs.filter(
     (l) => !l.buildingId || l.buildingId === currentBuilding.id
@@ -134,6 +136,12 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     { value: 'partial', label: 'سداد جزئي', count: paymentStateCounts.partial },
   ] as const;
   const normalizeDigits = (text: string) => text.replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  // The numeric part of the unit label, so شقة 2 comes before شقة 10.
+  const unitSortValue = (unit: string) => {
+    const match = normalizeDigits(String(unit ?? '')).match(/\d+/);
+    return match ? Number(match[0]) : null;
+  };
+
 
   // Filter apartments for display
   const filteredApartments = buildingApartments.filter((apt) => {
@@ -147,8 +155,14 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
 
     return matchesSearch && matchesStatus;
   }).sort((a, b) => {
-    const owed = financialsFor(b).remaining - financialsFor(a).remaining;
-    return owed !== 0 ? owed : a.unitNumber.localeCompare(b.unitNumber, 'ar', { numeric: true, sensitivity: 'base' });
+    // Order follows the apartment number itself, ascending. A label with no
+    // number in it keeps its original place after the numbered ones.
+    const an = unitSortValue(a.unitNumber);
+    const bn = unitSortValue(b.unitNumber);
+    if (an === null && bn === null) return 0;
+    if (an === null) return 1;
+    if (bn === null) return -1;
+    return an - bn;
   });
 
   const totalUnitPages = Math.max(1, Math.ceil(filteredApartments.length / unitsPerPage));
@@ -488,65 +502,77 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
               لا توجد دفعات مطابقة لخيارات البحث أو الفلتر المختار.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right border-collapse">
+            <div className="overflow-hidden">
+              {/* Phones get four readable columns and every value folded into the row's
+                  second line; from sm up the full eight-column table is shown. */}
+              <table className="w-full table-fixed text-[11px] text-right border-collapse sm:text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
                   <tr>
-                    <th className="p-3">رقم الإيصال</th>
-                    <th className="p-3">الشقة والشاغل</th>
-                    <th className="p-3">المبلغ المسدد</th>
-                    <th className="p-3">دورة / شهر الاستحقاق</th>
-                    <th className="p-3">تاريخ الدفع</th>
-                    <th className="p-3">طريقة السداد</th>
-                    <th className="p-3">الملاحظات</th>
-                    {isManager && <th className="p-3 text-center">الإجراءات</th>}
+                    <th className="hidden p-3 sm:table-cell">رقم الإيصال</th>
+                    <th className="w-[36%] p-2 sm:w-auto sm:p-3">{unitLabel} والشاغل</th>
+                    <th className="w-[16%] p-2 sm:w-auto sm:p-3">المبلغ</th>
+                    <th className="hidden p-3 sm:table-cell">دورة / شهر الاستحقاق</th>
+                    <th className="w-[20%] p-2 sm:w-auto sm:p-3">التاريخ</th>
+                    <th className="hidden p-3 sm:table-cell">طريقة السداد</th>
+                    {isManager && <th className="w-[28%] p-2 text-center sm:w-[128px] sm:p-3">الإجراءات</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredPayments.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50/70 transition">
-                      <td className="p-3 font-mono font-bold text-slate-800">
+                      <td className="hidden p-3 font-mono font-bold text-slate-800 sm:table-cell">
                         {p.isHistorical ? (p.paymentType==='exceptional'?'سداد استثنائي سابق':'رصيد سابق') : p.receiptNumber || 'بدون إيصال'}
                       </td>
-                      <td className="p-3">
-                        <span className="font-bold text-slate-900 block">{p.unitNumber}</span>
-                        <span className="text-[11px] text-slate-500 block">{p.residentName}</span>
-                      </td>
-                      <td className="p-3 font-bold text-teal-700 font-mono text-sm">
-                        {p.amount.toLocaleString()} ج.م
-                      </td>
-                      <td className="p-3">
-                        <span className="bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded-md text-[11px]">
-                          {p.month}
+                      <td className="p-2 sm:p-3">
+                        <span className="block truncate font-bold text-slate-900">{p.unitNumber}</span>
+                        <span className="block truncate text-[10.5px] text-slate-500 sm:text-[11px]">{p.residentName}</span>
+                        <span className="mt-0.5 block truncate text-[9.5px] text-slate-400 sm:hidden">
+                          {p.isHistorical ? (p.paymentType==='exceptional'?'سداد استثنائي سابق':'رصيد سابق') : p.receiptNumber || 'بدون إيصال'} · دورة {p.month}
                         </span>
                       </td>
-                      <td className="p-3 font-mono text-slate-600">{p.date}</td>
-                      <td className="p-3">
-                        <span className="bg-teal-50 text-teal-700 font-bold px-2 py-0.5 rounded-full text-[10px] border border-teal-200">
-                          {p.method}
-                        </span>
+                      <td className="p-2 font-bold text-teal-700 font-mono text-[11.5px] whitespace-nowrap sm:p-3 sm:text-sm">
+                        {p.amount.toLocaleString()}
                       </td>
-                      <td className="p-3 text-slate-500 max-w-xs truncate">{p.notes || '-'}</td>
+                      <td className="hidden p-3 sm:table-cell">
+                        <span className="bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded-md text-[11px]">{p.month}</span>
+                      </td>
+                      <td className="whitespace-nowrap p-2 font-mono text-[9.5px] text-slate-600 sm:p-3 sm:text-[11px]">
+                        <span className="sm:hidden">{p.date.length>=10 ? `${p.date.slice(8,10)}/${p.date.slice(5,7)}/${p.date.slice(2,4)}` : p.date}</span>
+                        <span className="hidden sm:inline">{p.date}</span>
+                      </td>
+                      <td className="hidden p-3 sm:table-cell">
+                        <span className="bg-teal-50 text-teal-700 font-bold px-2 py-0.5 rounded-full text-[10px] border border-teal-200">{p.method}</span>
+                      </td>
                       {isManager && (
-                        <td className="p-3 text-center">
-                          {!p.isHistorical&&!p.isAssessment&&<button type="button" onClick={()=>requestPaymentReceipt(p.id)} className="min-h-11 rounded-xl bg-teal-50 px-3 text-xs font-bold text-teal-800">عرض إيصال السداد</button>}
-                          {p.isHistorical ? <span className="text-xs text-slate-500">{p.paymentType==='exceptional'?'سداد استثنائي سابق من نقل الحسابات':'يُعدّل من توزيع الرصيد السابق في بيانات العمارة'}</span> : <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => handleOpenEditPayment(p)}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-teal-50 hover:text-teal-700 text-slate-700 font-bold text-[11px] flex items-center gap-1 transition"
-                              title="تعديل تفاصيل الدفعة"
-                            >
-                              <Edit2 className="w-3 h-3 text-teal-600" />
-                              <span>تعديل</span>
-                            </button>
-                            <button
-                              onClick={() => setPaymentToDelete(p)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                              title="حذف هذه الدفعة"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                            </button>
-                          </div>}
+                        <td className="overflow-hidden p-1.5 sm:p-3">
+                          {/* One control per line, small enough to sit inside the column. */}
+                          <div className="flex min-w-0 flex-col items-stretch gap-1">
+                            {!p.isHistorical&&!p.isAssessment&&<button type="button" onClick={()=>requestPaymentReceipt(p.id)} aria-label="عرض إيصال السداد" title="عرض إيصال السداد" className="min-h-7! w-full rounded-lg bg-teal-50 px-1 text-[10px] font-bold leading-tight text-teal-800 sm:min-h-11! sm:rounded-xl sm:px-3 sm:text-xs"><span className="sm:hidden">إيصال</span><span className="hidden sm:inline">عرض إيصال السداد</span></button>}
+                            {p.isHistorical ? <span className="text-[9.5px] leading-tight text-slate-500">{p.paymentType==='exceptional'?'سداد استثنائي سابق من نقل الحسابات':'يُعدّل من توزيع الرصيد السابق في بيانات العمارة'}</span> : <div className="flex min-w-0 flex-col gap-1">
+                              <button
+                                onClick={() => handleOpenEditPayment(p)}
+                                title="تعديل تفاصيل الدفعة"
+                                aria-label="تعديل تفاصيل الدفعة"
+                                className="min-h-7! w-full min-w-0 rounded-lg bg-slate-100 px-1 text-[10px] font-bold text-slate-700 transition hover:bg-teal-50 hover:text-teal-700 sm:min-h-11! sm:rounded-xl sm:px-2.5 sm:text-[11px]"
+                              >
+                                <span className="flex min-w-0 items-center justify-center gap-0.5">
+                                  <Edit2 className="w-3 h-3 shrink-0 text-teal-600" />
+                                  <span className="truncate text-[9.5px] sm:text-[11px]">تعديل</span>
+                                </span>
+                              </button>
+                              <button
+                                onClick={() => setPaymentToDelete(p)}
+                                title="حذف هذه الدفعة"
+                                aria-label="حذف هذه الدفعة"
+                                className="min-h-7! w-full rounded-lg bg-rose-50 px-1 text-[10px] font-bold text-rose-600 transition hover:bg-rose-100 sm:min-h-11! sm:rounded-xl"
+                              >
+                                <span className="flex items-center justify-center gap-0.5">
+                                  <Trash2 className="w-3 h-3 shrink-0" />
+                                  <span className="hidden sm:inline">حذف</span>
+                                </span>
+                              </button>
+                            </div>}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -576,16 +602,16 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
               لا توجد عمليات تعديل أو حذف مسجلة في سجل التدقيق حتى الآن.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-xs text-right border-collapse">
+            <div className="overflow-hidden">
+              <table className="w-full table-fixed text-[11px] text-right border-collapse sm:text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
                   <tr>
-                    <th className="p-3 whitespace-nowrap">نوع العملية</th>
-                    <th className="p-3">الوحدة المستهدفة</th>
-                    <th className="p-3">تفاصيل التغيير</th>
-                    <th className="p-3">القائم بالعملية</th>
-                    <th className="p-3">تاريخ ووقت العملية</th>
-                    <th className="p-3">البيان والملاحظات</th>
+                    <th className="w-[16%] p-2 sm:w-auto sm:p-3">نوع العملية</th>
+                    <th className="w-[14%] p-2 sm:w-auto sm:p-3">الوحدة</th>
+                    <th className="w-[26%] p-2 sm:w-auto sm:p-3">تفاصيل التغيير</th>
+                    <th className="hidden p-3 sm:table-cell">القائم بالعملية</th>
+                    <th className="w-[20%] p-2 sm:w-auto sm:p-3">التاريخ</th>
+                    <th className="hidden p-3 sm:table-cell">الملاحظات</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -593,50 +619,31 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                     const isCreate = log.action === 'create';
                     const isUpdate = log.action === 'update';
                     const isDelete = log.action === 'delete';
-
                     return (
                       <tr key={log.id} className="hover:bg-slate-50/70 transition">
-                        <td className="p-3">
-                          <span
-                            className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                              isCreate
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : isUpdate
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200'
-                            }`}
-                          >
+                        <td className="p-2 sm:p-3">
+                          <span className={`inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded-full font-bold text-[9.5px] sm:px-2 sm:text-[10px] ${isCreate?'bg-emerald-50 text-emerald-700 border border-emerald-200':isUpdate?'bg-amber-50 text-amber-700 border border-amber-200':'bg-rose-50 text-rose-700 border border-rose-200'}`}>
                             {isCreate ? 'إضافة' : isUpdate ? 'تعديل' : 'حذف'}
                           </span>
                         </td>
-                        <td className="p-3 font-bold text-slate-800">{log.unitNumber}</td>
-                        <td className="p-3 font-mono">
+                        <td className="p-2 font-bold text-slate-800 sm:p-3"><span className="block truncate">{log.unitNumber}</span></td>
+                        <td className="p-2 font-mono sm:p-3">
                           {isUpdate && log.previousData && log.newData && (
-                            <div className="space-y-0.5 text-[11px]">
-                              <span className="text-slate-400 line-through block">
-                                السابق: {log.previousData.amount?.toLocaleString()} ج.م
-                              </span>
-                              <span className="text-teal-700 font-bold block">
-                                الجديد: {log.newData.amount?.toLocaleString()} ج.م
-                              </span>
-                            </div>
-                          )}
-                          {isDelete && log.previousData && (
-                            <span className="text-rose-600 font-bold text-[11px]">
-                              حذف: {log.previousData.amount?.toLocaleString()} ج.م
+                            <span className="block text-[10px] leading-tight sm:text-[11px]">
+                              <span className="block text-slate-400 line-through">{log.previousData.amount?.toLocaleString()} ج.م</span>
+                              <span className="block font-bold text-teal-700">{log.newData.amount?.toLocaleString()} ج.م</span>
                             </span>
                           )}
-                          {isCreate && log.newData && (
-                            <span className="text-emerald-700 font-bold text-[11px]">
-                              إضافة: {log.newData.amount?.toLocaleString()} ج.م
-                            </span>
-                          )}
+                          {isDelete && log.previousData && <span className="block text-[10px] font-bold text-rose-600 sm:text-[11px]">حذف: {log.previousData.amount?.toLocaleString()} ج.م</span>}
+                          {isCreate && log.newData && <span className="block text-[10px] font-bold text-emerald-700 sm:text-[11px]">إضافة: {log.newData.amount?.toLocaleString()} ج.م</span>}
+                          <span className="mt-0.5 block truncate text-[9.5px] text-slate-400 sm:hidden">{log.performedBy}</span>
                         </td>
-                        <td className="p-3 text-slate-700 font-medium">{log.performedBy}</td>
-                        <td className="p-3 font-mono text-[11px] text-slate-500">
-                          {new Date(log.timestamp).toLocaleString('ar-EG')}
+                        <td className="hidden p-3 text-slate-700 font-medium sm:table-cell">{log.performedBy}</td>
+                        <td className="p-2 font-mono text-[10px] text-slate-500 sm:p-3 sm:text-[11px]">
+                          <span className="block">{new Date(log.timestamp).toLocaleDateString('ar-EG')}</span>
+                          <span className="block text-slate-400">{new Date(log.timestamp).toLocaleTimeString('ar-EG', {hour:'2-digit',minute:'2-digit'})}</span>
                         </td>
-                        <td className="p-3 text-slate-600">{log.notes || '-'}</td>
+                        <td className="hidden p-3 text-slate-600 sm:table-cell" title={log.notes || undefined}><span className="block truncate">{log.notes || '-'}</span></td>
                       </tr>
                     );
                   })}
@@ -684,8 +691,11 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
               if (!saved) return false;
               const prefs = getStoredSettings();
               const apt = buildingApartments.find((item) => item.id === pData.apartmentId);
-              if (prefs.autoWhatsAppReceipt && apt?.residentPhone) {
-                const phone = apt.residentPhone.replace(/\\D/g, '').replace(/^0/, '20');
+              // Same rule as the manual share: normalise first, and stay silent when the
+              // stored number cannot be a valid Egyptian mobile.
+              const receiptMobile = normalizeEgyptianMobile(apt?.residentPhone);
+              if (prefs.autoWhatsAppReceipt && apt && receiptMobile.ok) {
+                const phone = receiptMobile.e164.replace('+', '');
                 const receiptText = [
                   `إيصال سداد - ${currentBuilding.name}`,
                   `اسم الساكن: ${apt.residentName}`,
