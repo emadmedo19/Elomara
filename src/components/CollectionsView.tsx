@@ -24,7 +24,6 @@ interface CollectionsViewProps {
   auditLogs?: PaymentAuditLog[];
   onAddApartment: (apartmentData: Omit<Apartment, 'id'>) => void;
   onUpdateApartment: (id: string, updatedData: Partial<Apartment>) => void;
-  onDeleteApartment: (id: string) => void;
   onSavePayment: (paymentData: {
     apartmentId: string;
     exceptionalChargeId?: string;
@@ -51,7 +50,6 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
   auditLogs = [],
   onAddApartment,
   onUpdateApartment,
-  onDeleteApartment,
   onSavePayment,
   onEditPayment,
   paymentMethods,
@@ -82,9 +80,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
 
   // Confirm delete states
-  const [apartmentToDelete, setApartmentToDelete] = useState<Apartment | null>(null);
   const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
-  useAndroidBackLayer(Boolean(apartmentToDelete), () => setApartmentToDelete(null));
   useAndroidBackLayer(Boolean(paymentToDelete), () => { if (!deletingPayment) setPaymentToDelete(null); });
   useBodyScrollLock(paymentToDelete !== null);
 
@@ -150,7 +146,10 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     const matchesStatus = statusFilter === 'all' || (statusFilter === 'outstanding' ? fin.remaining > 0 : classifyApartmentPayment(fin) === statusFilter);
 
     return matchesSearch && matchesStatus;
-  }).sort((a, b) => a.unitNumber.localeCompare(b.unitNumber, 'ar', { numeric: true, sensitivity: 'base' }));
+  }).sort((a, b) => {
+    const owed = financialsFor(b).remaining - financialsFor(a).remaining;
+    return owed !== 0 ? owed : a.unitNumber.localeCompare(b.unitNumber, 'ar', { numeric: true, sensitivity: 'base' });
+  });
 
   const totalUnitPages = Math.max(1, Math.ceil(filteredApartments.length / unitsPerPage));
   const effectiveUnitPage = Math.min(unitPage, totalUnitPages - 1);
@@ -218,16 +217,6 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
     }
   };
 
-  const handleConfirmDeleteApartment = () => {
-    if (apartmentToDelete) {
-      onDeleteApartment(apartmentToDelete.id);
-      if (detailsApartment && detailsApartment.id === apartmentToDelete.id) {
-        setDetailsApartment(null);
-      }
-      setApartmentToDelete(null);
-    }
-  };
-
   const handleConfirmDeletePayment = async () => {
     if (!paymentToDelete || deletingPayment) return;
     setDeletingPayment(true);
@@ -251,9 +240,6 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
                   {currentBuilding.name}
                 </span>
               </div>
-              <p className="text-xs text-slate-500">
-                منظومة موحدة لمتابعة مستحقات الوحدات، قيد وتعديل وحذف الإيصالات، وتدقيق العمليات
-              </p>
             </div>
           </div>
         </div>
@@ -282,61 +268,9 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
         )}
       </div>
 
-      {/* KPI Stats Bento Bar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Expected Dues */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <span className="text-[11px] text-slate-500 block">إجمالي المستحقات المقررة</span>
-          <span className="font-bold text-lg sm:text-xl text-slate-900 block mt-1">
-            {buildingFin.totalExpectedDues.toLocaleString()} <span className="text-xs text-slate-500">ج.م</span>
-          </span>
-          <span className="text-[11px] text-slate-400 block mt-1">{buildingApartments.length} {unitLabel} مسجلة</span>
-        </div>
-
-        {/* Collected */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <span className="text-[11px] text-emerald-600 block font-medium">إجمالي السداد المرتبط بـ{unitsLabel}</span>
-          <span className="font-bold text-lg sm:text-xl text-emerald-700 block mt-1">
-            {buildingFin.totalCollected.toLocaleString()} <span className="text-xs text-slate-500">ج.م</span>
-          </span>
-          <span className="text-[11px] text-emerald-600 block mt-1">{buildingFin.paidCount} {unitLabel} خالصة السداد ✓</span>
-        </div>
-
-        {/* Remaining Dues */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <span className="text-[11px] text-rose-600 block font-medium">المتبقي الصافي للتحصيل</span>
-          <span className="font-bold text-lg sm:text-xl text-rose-700 block mt-1">
-            {buildingFin.totalRemaining.toLocaleString()} <span className="text-xs text-slate-500">ج.م</span>
-          </span>
-          <span className="text-[11px] text-rose-600 block mt-1">
-            {paymentStateCounts.unpaid + paymentStateCounts.partial} {unitLabel} عليها متبقي
-          </span>
-        </div>
-
-        {/* Advance Credit Balances */}
-        <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <span className="text-[11px] text-indigo-600 block font-medium">الأرصدة الدائنة (دفعات مقدمة)</span>
-          <span className="font-bold text-lg sm:text-xl text-indigo-700 block mt-1">
-            +{buildingFin.totalCreditBalance.toLocaleString()} <span className="text-xs text-slate-500">ج.م</span>
-          </span>
-          <span className="text-[11px] text-slate-500 block mt-1">
-            نسبة التحصيل: {buildingFin.collectionRate}%
-          </span>
-        </div>
-        {activeSubTab === 'apartments' && <section className="payment-status-filters col-span-2 lg:col-span-4" aria-label="تصفية الشقق حسب السداد">
-          <h2 className="mb-2 text-xs font-bold text-slate-600">حالة السداد</h2>
-          <div className="payment-status-options" role="group" aria-label="حالة السداد">
-            {paymentFilters.map(filter => <button key={filter.value} type="button" className="payment-status-button" data-payment-status={filter.value}
-              aria-pressed={statusFilter === filter.value} onClick={() => setStatusFilter(filter.value)}>
-              <span className="payment-status-label">{filter.label}</span><strong>{filter.count.toLocaleString('ar-EG')}</strong>
-            </button>)}
-          </div>
-          {paymentStateCounts.unconfigured > 0 && <p className="mt-1 text-xs text-slate-500">الشقق بدون مستحقات محددة تظهر في «الكل».</p>}
-        </section>}
-      </div>
-
       <div data-tour="collections-tabs" role="group" aria-label="أقسام الشقق والتحصيل"
-        className={`grid w-full min-w-0 gap-1.5 rounded-[21px] border border-[#deebe7] bg-[#eaf3f1] p-1.5 text-xs font-bold sm:gap-2 sm:p-2 ${isManager ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        style={{display:'grid',gridTemplateColumns:`repeat(${isManager ? 3 : 2}, minmax(0, 1fr))`}}
+        className="w-full min-w-0 gap-1 rounded-[14px] border border-[#dfe9f5] bg-white p-1 text-[11.5px] font-bold">
         {([
           { id: 'apartments', title: `قائمة ${unitsLabel}`, label: `كشف ${unitsLabel} وسداد الوحدات`, count: buildingApartments.length, icon: Building2 },
           { id: 'payments', title: 'قائمة الإيصالات', label: 'سجل جميع الإيصالات والمدفوعات', count: buildingPayments.length, icon: Receipt },
@@ -346,18 +280,42 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
           return (
             <button key={id} type="button" aria-pressed={selected} aria-label={`${label} (${count})`}
               onClick={() => setActiveSubTab(id)}
-              className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center leading-tight transition-colors ${selected
-                ? 'border-transparent bg-[#0b4548] text-white shadow-sm'
-                : 'border-[#deebe7] bg-white/80 text-slate-700 hover:bg-white'}`}>
-              <span className="flex items-center justify-center gap-1.5">
-                <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${selected ? 'text-teal-300' : 'text-teal-700'}`} />
-                <span className="tabular-nums">{count}</span>
-              </span>
-              <span>{title}</span>
+              className={`flex min-h-9 min-w-0 items-center justify-center gap-1 rounded-[10px] px-1 py-1.5 text-center leading-tight transition-colors ${selected
+                ? 'bg-[#e4f2ff] text-[#147bc6]'
+                : 'text-slate-500 hover:bg-slate-50'}`}>
+              <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${selected ? 'text-[#147bc6]' : 'text-slate-400'}`} />
+              <span className="truncate">{title}</span>
+              <span className="tabular-nums opacity-70">{count}</span>
             </button>
           );
         })}
       </div>
+
+      {/* One number, one bar: what is still owed, and how much of the year is in. */}
+      <section className="rounded-[20px] border border-[#ccfbf1] bg-[linear-gradient(135deg,#fff,#f6fdfb)] p-4 shadow-[0_3px_12px_#12345a06]">
+        <span className="block text-[11px] font-bold text-teal-700">المتبقي على {unitsLabel}</span>
+        <div className="mt-1 flex items-end justify-between gap-2">
+          <strong className="text-[32px] font-black leading-tight text-[#0c2850] tabular-nums">
+            {buildingFin.totalRemaining.toLocaleString()} <small className="text-[12px] font-semibold text-slate-500">ج.م</small>
+          </strong>
+          <span className="pb-1 text-[11px] font-bold text-slate-500">{buildingFin.collectionRate}% محصّل</span>
+        </div>
+        <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-[#e6eef6]" role="progressbar" aria-valuenow={buildingFin.collectionRate} aria-valuemin={0} aria-valuemax={100} aria-label="نسبة التحصيل">
+          <span className="block h-full rounded-full bg-[linear-gradient(90deg,#0e9a8c,#0f766e)]" style={{ width: `${Math.min(100, Math.max(0, buildingFin.collectionRate))}%` }} />
+        </div>
+        <p className="m-0 mt-2 text-center text-[11.5px] font-semibold text-slate-600">
+          <b className="text-[#0c2850]">{buildingFin.totalExpectedDues.toLocaleString()}</b> مستحق · <b className="text-[#0c2850]">{buildingFin.totalCollected.toLocaleString()}</b> مدفوع · <b className="text-[#0c2850]">{buildingApartments.length.toLocaleString()}</b> {unitLabel}
+        </p>
+      </section>
+      {activeSubTab === 'apartments' && <section className="payment-status-filters" aria-label="تصفية الشقق حسب السداد">
+        <div className="payment-status-options" role="group" aria-label="حالة السداد">
+          {paymentFilters.map(filter => <button key={filter.value} type="button" className="payment-status-button" data-payment-status={filter.value}
+            aria-pressed={statusFilter === filter.value} onClick={() => setStatusFilter(filter.value)}>
+            <span className="payment-status-label">{filter.label}</span><strong>{filter.count.toLocaleString('ar-EG')}</strong>
+          </button>)}
+        </div>
+        {paymentStateCounts.unconfigured > 0 && <p className="mt-1 text-xs text-slate-500">الشقق بدون مستحقات محددة تظهر في «الكل».</p>}
+      </section>}
 
       {/* Search and Filters Bar */}
       <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row gap-3 items-center justify-between">
@@ -393,39 +351,6 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
           ) : null}
         </div>
       </div>
-
-      {/* Confirmation Modal for Deleting an Apartment */}
-      {apartmentToDelete && (
-        <div className="fixed inset-0 z-50 bg-[#0f2537]/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-3">
-            <div className="flex items-start gap-3 text-rose-900">
-              <AlertTriangle className="w-6 h-6 text-rose-600 shrink-0 mt-0.5" />
-              <div>
-                <h3 className="font-bold text-base">تأكيد حذف {apartmentToDelete.unitNumber}؟</h3>
-                <p className="text-xs text-rose-700 leading-relaxed mt-1">
-                  سيتم حذف الشقة المسجلة باسم "{apartmentToDelete.residentName}" نهائياً من سجلات العمارة، بما فيها سجل المدفوعات التابع لها.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setApartmentToDelete(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteApartment}
-                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm"
-              >
-                تأكيد الحذف
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Confirmation Modal for Deleting a Payment */}
       {paymentToDelete && createPortal(
@@ -505,26 +430,21 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
               const isOverdue = fin.status === 'overdue';
 
               return (
-                <article key={apt.id} className="apartment-compact-card rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-                  <div className="flex items-center justify-between gap-3">
+                <article key={apt.id} className="apartment-compact-card rounded-[18px] border border-[#e6eef7] bg-white px-3.5 py-3 shadow-[0_2px_8px_#12345a05]">
+                  <div className="flex items-center gap-3">
                     <button type="button" onClick={() => setDetailsApartment(apt)} title="عرض كشف حساب وتفاصيل الشقة والإيصالات" className="min-h-11 min-w-0 flex-1 text-right">
-                      <span className="block truncate text-sm font-bold text-slate-900">{unitLabel} {apt.unitNumber.replace('شقة ', '')} · {apt.residentName || 'بيانات الساكن غير مسجلة'}</span>
-                      <span className={`mt-1 block text-xs ${isPaid ? 'text-emerald-700' : isOverdue ? 'text-rose-700' : 'text-slate-600'}`}>
-                        <span className="apartment-payment-state" data-payment-status={paymentState}>{paymentStateLabels[paymentState]}</span>
-                        {!isPaid && paymentState !== 'unconfigured' && ` · متبقي ${fin.remaining.toLocaleString()} ج.م`}
-                        {fin.creditBalance > 0 && ` · مقدم ${fin.creditBalance.toLocaleString()} ج.م`}
-                        {' · '}عرض التفاصيل ({fin.allPayments.length})
+                      <span className="block truncate text-[13.5px] font-bold text-[#0c2850]">{unitLabel} {apt.unitNumber.replace('شقة ', '')} · {apt.residentName || 'بيانات الساكن غير مسجلة'}</span>
+                      <span className="mt-1.5 inline-flex items-center gap-1.5">
+                        <span data-payment-status={paymentState} className={`apartment-payment-state rounded-full px-2 py-0.5 text-[10.5px] font-bold ${isPaid ? 'bg-[#e9f9f1] text-[#0f8a5f]' : isOverdue ? 'bg-[#ffe9ec] text-[#c2344a]' : 'bg-[#fff4e3] text-[#b45309]'}`}>{paymentStateLabels[paymentState]}</span>
+                        <span className="text-[10.5px] text-slate-400">{fin.allPayments.length ? `${fin.allPayments.length} إيصال` : 'بدون إيصالات'}</span>
                       </span>
                     </button>
-                    {isManager && <button type="button" onClick={() => handleOpenAddPayment(apt)} title="قيد دفعة سداد جديدة لهذه الشقة" className="min-h-11 shrink-0 rounded-xl bg-teal-700 px-4 text-sm font-bold text-white">سداد</button>}
+                    <span className="shrink-0 text-left">
+                      <b className={`block text-[15px] font-black tabular-nums ${fin.remaining > 0 ? 'text-[#0c2850]' : 'text-slate-300'}`}>{fin.remaining.toLocaleString()}</b>
+                      <small className={`block text-[10px] font-semibold ${fin.creditBalance > 0 ? 'text-teal-700' : 'text-slate-400'}`}>{fin.creditBalance > 0 ? `دائن ${fin.creditBalance.toLocaleString()}` : 'متبقي'}</small>
+                    </span>
+                    {isManager && <button type="button" onClick={() => handleOpenAddPayment(apt)} title="قيد دفعة سداد جديدة لهذه الشقة" className="min-h-11 shrink-0 rounded-[13px] bg-teal-700 px-4 text-[12.5px] font-bold text-white">سداد</button>}
                   </div>
-                  {isManager && <details className="mt-1 border-t border-slate-100 pt-1">
-                    <summary className="min-h-11 cursor-pointer py-3 text-xs text-slate-500">خيارات {unitLabel}</summary>
-                    <div className="flex flex-wrap gap-2 pb-1">
-                      <button type="button" onClick={() => { setEditingApartment(apt); setIsAddAptModalOpen(true); }} title="تعديل بيانات الشقة" className="min-h-11 rounded-xl bg-slate-100 px-4 text-sm font-bold">تعديل بيانات الشقة</button>
-                      <button type="button" onClick={() => setApartmentToDelete(apt)} title="حذف الشقة" className="min-h-11 rounded-xl border border-rose-200 px-4 text-sm font-bold text-rose-700">حذف الشقة</button>
-                    </div>
-                  </details>}
                 </article>
               );
             })
@@ -787,7 +707,7 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
         />
       )}
 
-      {/* Apartment Details & Payment History Modal */}
+
       {detailsApartment && (
         <ApartmentDetailsModal
           isOpen={!!detailsApartment}
@@ -800,10 +720,6 @@ export const CollectionsView: React.FC<CollectionsViewProps> = ({
             setDetailsApartment(null);
             setEditingApartment(apt);
             setIsAddAptModalOpen(true);
-          }}
-          onDeleteApartment={(id) => {
-            onDeleteApartment(id);
-            setDetailsApartment(null);
           }}
           onOpenAddPaymentForApt={(apt) => handleOpenAddPayment(apt)}
           onEditPayment={(p) => handleOpenEditPayment(p)}
