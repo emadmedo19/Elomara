@@ -56,7 +56,7 @@ with sync_playwright() as p:
    page.mouse.move(width//2,height//2);page.mouse.wheel(0,-600);page.wait_for_timeout(50)
   for action in ['cancel','close','save']:
    page.get_by_title('عرض كشف حساب وتفاصيل الشقة والإيصالات').last.click()
-   page.get_by_role('dialog').get_by_role('button',name='تعديل الشقة',exact=True).click()
+   page.get_by_role('dialog').get_by_role('button',name='تعديل بيانات الشقة',exact=True).click()
    expect(page.get_by_role('dialog')).to_have_count(1)
    dialog=page.get_by_role('dialog')
    expect(dialog).to_have_attribute('aria-labelledby','apartment-form-title')
@@ -79,7 +79,9 @@ with sync_playwright() as p:
   expect(page.get_by_role('dialog')).to_have_count(0)
   assert page.evaluate('document.body.style.overflow')==''
   page.get_by_title('عرض كشف حساب وتفاصيل الشقة والإيصالات').last.click()
-  expect(page.get_by_role('dialog').get_by_text('سجل المدفوعات والإيصالات',exact=False)).to_be_visible()
+  # heading renamed from 'سجل المدفوعات والإيصالات السابقة' to 'سجل الدفعات' when the
+  # details screen was rebuilt around the remaining-amount hero; assertion tracks the label.
+  expect(page.get_by_role('dialog').get_by_text('سجل الدفعات',exact=False)).to_be_visible()
   for action in ['cancel','escape','confirm']:
    details=page.get_by_role('dialog',name='تفاصيل الشقة',exact=True)
    trigger=details.get_by_title('حذف هذه الدفعة').last

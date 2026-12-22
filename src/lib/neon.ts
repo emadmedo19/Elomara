@@ -8,8 +8,10 @@ import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 // existing call sites keep reading clearly.
 export const isNeonBackend = true;
 export const isNeonCandidate = import.meta.env.VITE_NEON_CANDIDATE === 'true';
-export const neonAuthUrl = 'https://ep-divine-water-bealxblt.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth';
-const dataUrl = 'https://ep-divine-water-bealxblt.apirest.c-9.us-east-2.aws.neon.tech/neondb/rest/v1';
+// import.meta.env can be empty in bundled test harnesses; read it defensively.
+const neonEnv = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {});
+export const neonAuthUrl = (neonEnv.VITE_NEON_AUTH_URL || 'https://ep-divine-water-bealxblt.neonauth.c-9.us-east-2.aws.neon.tech/neondb/auth');
+const dataUrl = (neonEnv.VITE_NEON_DATA_API_URL || 'https://ep-divine-water-bealxblt.apirest.c-9.us-east-2.aws.neon.tech/neondb/rest/v1');
 const functionsUrl = (import.meta.env.VITE_NEON_FUNCTIONS_URL || '').replace(/\/+$/, '');
 let ready: Promise<void> | undefined;
 let readSessionRefresh: Promise<NativeSession | null> | undefined;

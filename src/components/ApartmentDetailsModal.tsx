@@ -19,7 +19,6 @@ interface ApartmentDetailsModalProps {
   buildingName: string;
   role?: UserRole;
   onEditApartment: (apartment: Apartment) => void;
-  onDeleteApartment: (apartmentId: string) => void;
   onOpenAddPaymentForApt: (apartment: Apartment) => void;
   onEditPayment: (payment: Payment) => void;
   onDeletePayment: (paymentId: string) => Promise<boolean | void> | void;
@@ -33,7 +32,6 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
   buildingName,
   role = 'manager',
   onEditApartment,
-  onDeleteApartment,
   onOpenAddPaymentForApt,
   onEditPayment,
   onDeletePayment,
@@ -41,7 +39,7 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
   const [paymentToDelete, setPaymentToDelete] = useState<Payment | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [deletingPayment, setDeletingPayment] = useState(false);
-  const [isDeletingApartment, setIsDeletingApartment] = useState(false);
+  const [showAllPayments, setShowAllPayments] = useState(false);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!isOpen || !paymentToDelete) return;
@@ -55,13 +53,13 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
       detailsScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' });
     }
   }, [isOpen, apartment?.id]);
+  useLayoutEffect(() => { setShowAllPayments(false); }, [apartment?.id, isOpen]);
   useBodyScrollLock(isOpen && Boolean(apartment));
 
   useAndroidBackLayer(isOpen && Boolean(apartment), () => {
     if (paymentToDelete) {
       if (!deletingPayment) setPaymentToDelete(null);
-    } else if (isDeletingApartment) setIsDeletingApartment(false);
-    else onClose();
+    } else onClose();
   });
   if (!isOpen || !apartment) return null;
 
@@ -74,6 +72,9 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
   // Credit Balance = max(0, Total Paid - Total Due)
   const fin = calculateApartmentFinancials(apartment, payments);
   const aptPayments = fin.allPayments;
+  // Ledger is shown newest-first; the three most recent stay on screen and the rest open on demand.
+  const aptPaymentsNewestFirst = [...aptPayments].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const visiblePayments = showAllPayments ? aptPaymentsNewestFirst : aptPaymentsNewestFirst.slice(0, 3);
 
   const sendWhatsAppReceipt = () => {
     const text = encodeURIComponent(
@@ -81,7 +82,10 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
         fin.creditBalance > 0 ? `\n• رصيد دائن (مقدم): ${fin.creditBalance.toLocaleString()} ج.م` : ''
       }\n• الحالة: ${fin.status === 'paid' ? 'خالص السداد ✓' : fin.status === 'overdue' ? `متأخر (${fin.overdueMonths || 1} شهر)` : 'سداد جزئي'}\nشكراً لتعاونكم وحرصكم الدائم.`
     );
-    window.open(`https://wa.me/${apartment.residentPhone.replace('+', '')}?text=${text}`, '_blank');
+    // With a saved mobile we open the resident's own chat; without one, WhatsApp's
+    // contact picker opens so the manager chooses the recipient instead of crashing.
+    const phone = String(apartment.residentPhone || '').replace(/\D/g, '');
+    window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
   };
 
   // Keep viewport positioning independent of the animated collections screen.
@@ -120,38 +124,6 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
-
-        {/* Delete Apartment Confirmation Alert */}
-        {isDeletingApartment && (
-          <div className="my-3.5 p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-3 animate-in fade-in">
-            <div className="flex items-start gap-2.5 text-rose-900">
-              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-              <div>
-                <strong className="block text-sm">هل أنت متأكد من حذف {apartment.unitNumber}؟</strong>
-                <p className="text-xs text-rose-700 leading-relaxed mt-1">
-                  سيتم حذف الشقة وسجل السداد الخاص بها، وتحديث إجمالي وحدات العمارة تلقائياً.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                onClick={() => setIsDeletingApartment(false)}
-                className="px-3.5 py-1.5 rounded-xl bg-white text-slate-700 text-xs font-bold border border-slate-200"
-              >
-                إلغاء
-              </button>
-              <button
-                onClick={() => {
-                  onDeleteApartment(apartment.id);
-                  onClose();
-                }}
-                className="px-4 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700"
-              >
-                تأكيد حذف الشقة
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Delete Payment Confirmation Alert Modal */}
         {paymentToDelete && createPortal(
@@ -232,6 +204,36 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
           </div>
           </div>, document.body
         )}
+
+        {/* What is still owed on this apartment, and how the figure is built */}
+        <section className="mt-4 rounded-[20px] border border-[#efdfc6] bg-[linear-gradient(135deg,#fff,#fff8ed)] p-4 shadow-[0_3px_12px_#14355206]">
+          <span className="block text-[11px] font-bold text-[#b45309]">المتبقي على {apartment.unitNumber}</span>
+          <strong className="mt-1 block text-[30px] font-black leading-tight text-[#0c2850] tabular-nums">{fin.remaining.toLocaleString()} <small className="text-[12px] font-semibold text-slate-500">ج.م</small></strong>
+          {fin.creditBalance > 0 && <p className="m-0 mt-1 text-[11px] font-bold text-teal-700">رصيد دائن {fin.creditBalance.toLocaleString()} ج.م يترحّل للشهر الجاي</p>}
+          {isManager && <button type="button" onClick={() => onOpenAddPaymentForApt(apartment)} className="mt-3 min-h-11 w-full rounded-[13px] bg-teal-700 text-[13px] font-bold text-white">تسجيل سداد جديد</button>}
+        </section>
+
+        <section className="mt-3 rounded-[20px] border border-[#dfe9f5] bg-white p-4 shadow-[0_3px_12px_#12345a06]">
+          <h3 className="m-0 text-[12.5px] font-extrabold text-[#0c2850]">إزاي اتكوّن المبلغ</h3>
+          <div className="mt-1">
+            <div className="flex items-center justify-between border-t border-[#f1f5f9] py-2 text-[12px] first:border-t-0">
+              <span className="font-semibold text-slate-500">اشتراك شهري {Number(apartment.monthlyFee || 0).toLocaleString()} × {Math.max(1, fin.overdueMonths || 1)} شهر</span>
+              <b className="tabular-nums text-[#0c2850]">{fin.totalDue.toLocaleString()}</b>
+            </div>
+            <div className="flex items-center justify-between border-t border-[#f1f5f9] py-2 text-[12px]">
+              <span className="font-semibold text-slate-500">إجمالي المستحق</span>
+              <b className="tabular-nums text-[#0c2850]">{fin.totalDue.toLocaleString()}</b>
+            </div>
+            <div className="flex items-center justify-between border-t border-[#f1f5f9] py-2 text-[12px]">
+              <span className="font-semibold text-slate-500">المدفوع ({aptPayments.length} {aptPayments.length === 1 ? 'إيصال' : 'إيصالات'})</span>
+              <b className="tabular-nums text-teal-700">− {fin.totalPaid.toLocaleString()}</b>
+            </div>
+            <div className="flex items-center justify-between border-t border-dashed border-[#e2e8f0] pt-2.5 text-[12px]">
+              <span className="font-bold text-slate-600">المتبقي</span>
+              <b className="tabular-nums text-[#0c2850]">{fin.remaining.toLocaleString()}</b>
+            </div>
+          </div>
+        </section>
 
         {/* Financial & Resident Info Grid */}
         <div className="my-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -315,46 +317,25 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
           </div>
         )}
 
-        {/* Action Buttons Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            {isManager && (
-              <button
-                onClick={() => onOpenAddPaymentForApt(apartment)}
-                className="bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition active:scale-95"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>تسجيل سداد جديد</span>
-              </button>
-            )}
-            <button
-              onClick={sendWhatsAppReceipt}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 transition active:scale-95"
-              title="إرسال إشعار وكشف حساب عبر واتساب"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>إرسال واتساب</span>
-            </button>
-          </div>
-
+        {/* Bottom actions: edit the apartment, or send its statement to the resident */}
+        <div className="grid grid-cols-1 gap-2 pb-3 sm:grid-cols-2 border-b border-slate-100">
           {isManager && (
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => onEditApartment(apartment)}
-                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 transition"
-              >
-                <Edit2 className="w-3.5 h-3.5" />
-                <span>تعديل الشقة</span>
-              </button>
-              <button
-                onClick={() => setIsDeletingApartment(true)}
-                className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition"
-                title="حذف الشقة"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            <button
+              onClick={() => onEditApartment(apartment)}
+              className="min-h-11 rounded-[13px] border border-[#dfe9f5] bg-white px-3 text-[12px] font-bold text-[#0c2850] flex items-center justify-center gap-1.5"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>تعديل بيانات الشقة</span>
+            </button>
           )}
+          <button
+            onClick={sendWhatsAppReceipt}
+            className="min-h-11 rounded-[13px] border border-[#bfe8d5] bg-[#f2fbf7] px-3 text-[12px] font-bold text-[#0f766e] flex items-center justify-center gap-1.5"
+            title="إرسال موقف حساب الشقة لساكنها على واتساب"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>إرسال كشف حساب الشقة</span>
+          </button>
         </div>
 
         {payments.some(p => p.apartmentId === apartment.id && p.isAssessment && !p.assessmentCancelled) && <section className="my-4 space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3">
@@ -371,81 +352,66 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
         {/* Payments History Ledger Table */}
         <div className="my-4 space-y-2.5 flex-1">
           <div className="flex items-center justify-between">
-            <h4 className="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+            <h4 className="m-0 text-[12.5px] font-extrabold text-[#0c2850] flex items-center gap-1.5">
               <Receipt className="w-4 h-4 text-teal-600" />
-              <span>سجل المدفوعات والإيصالات السابقة ({aptPayments.length})</span>
+              <span>سجل الدفعات ({aptPayments.length})</span>
             </h4>
-            <div className="flex items-center gap-3 text-[11px]">
-              <span className="text-slate-500">
-                إجمالي المسدد: <strong className="text-teal-700 font-bold">{fin.totalPaid.toLocaleString()} ج.م</strong>
-              </span>
-              <span>•</span>
-              <span className={fin.remaining > 0 ? 'text-rose-600 font-bold' : 'text-emerald-700 font-bold'}>
-                المتبقي: {fin.remaining.toLocaleString()} ج.م
-              </span>
-            </div>
+            <span className="text-[11px] font-semibold text-slate-500">
+              المسدد <strong className="font-bold text-teal-700 tabular-nums">{fin.totalPaid.toLocaleString()}</strong> ج.م
+            </span>
           </div>
 
           {aptPayments.length === 0 ? (
-            <div className="text-center py-8 bg-slate-50 rounded-2xl border border-slate-200 text-slate-400 text-xs">
-              لا توجد إيصالات سداد مسجلة لهذه الشقة بعد. اضغط "تسجيل سداد جديد" لقيد دفعة.
+            <div className="text-center py-6 bg-slate-50 rounded-2xl border border-slate-200 text-slate-400 text-xs">
+              لا توجد إيصالات سداد مسجلة لهذه الشقة بعد. اضغط "تسجيل سداد" لقيد دفعة.
             </div>
           ) : (
             <div className="space-y-2 max-h-[35vh] overflow-y-auto pr-1">
-              {aptPayments.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-3 bg-white rounded-2xl border border-slate-200 hover:border-teal-300 transition flex items-center justify-between gap-3 text-xs shadow-2xs"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-slate-900">
-                        {p.amount.toLocaleString()} ج.م
-                      </span>
-                      <span className="text-[10px] bg-teal-50 text-teal-700 font-bold px-2 py-0.5 rounded-full border border-teal-200">
-                        {p.method}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {p.isHistorical ? (p.paymentType==='exceptional'?'سداد استثنائي سابق':'رصيد سابق') : p.receiptNumber || 'بدون إيصال'}
-                      </span>
-                      <span className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold">
-                        دورة {p.month}
-                      </span>
+              {visiblePayments.map((p) => (
+                <div key={p.id} className="rounded-[16px] border border-[#e6eef7] bg-white p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14px] font-black tabular-nums text-[#0c2850]">{p.amount.toLocaleString()} <small className="text-[10px] font-semibold text-slate-400">ج.م</small></span>
+                        <span className="rounded-full bg-[#e4f2ff] px-2 py-0.5 text-[10px] font-bold text-[#147bc6]">{p.method}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10.5px] text-slate-500">
+                        <span>{p.date}</span>
+                        <span className="text-slate-300">•</span>
+                        <span className="font-mono">{p.isHistorical ? (p.paymentType === 'exceptional' ? 'سداد استثنائي سابق' : 'رصيد سابق') : p.receiptNumber || 'بدون إيصال'}</span>
+                        <span className="text-slate-300">•</span>
+                        <span>دورة {p.month}</span>
+                      </div>
+                      {p.notes && <p className="m-0 mt-1 truncate text-[10.5px] text-slate-500">{p.notes}</p>}
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                      <span>تاريخ السداد: {p.date}</span>
-                      {p.notes && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!p.isHistorical && !p.isAssessment && (
+                        <button type="button" onClick={() => requestPaymentReceipt(p.id)} aria-label="عرض إيصال السداد" title="عرض إيصال السداد" className="min-h-9 rounded-xl bg-teal-50 px-2.5 text-[11px] font-bold text-teal-800">إيصال</button>
+                      )}
+                      {isManager && !p.isHistorical && (
                         <>
-                          <span>•</span>
-                          <span className="text-slate-600">{p.notes}</span>
+                          <button type="button" onClick={() => onEditPayment(p)} title="تعديل المبلغ أو التاريخ أو الإيصال" className="grid h-9 w-9 place-items-center rounded-xl bg-slate-100 text-slate-600">
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button type="button" onClick={() => { setDeleteError(''); setPaymentToDelete(p); }} title="حذف هذه الدفعة" className="grid h-9 w-9 place-items-center rounded-xl bg-rose-50 text-rose-600">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </>
                       )}
                     </div>
                   </div>
-
-                  {!p.isHistorical&&!p.isAssessment&&<button type="button" onClick={()=>requestPaymentReceipt(p.id)} className="min-h-11 rounded-xl bg-teal-50 px-3 text-xs font-bold text-teal-800">عرض إيصال السداد</button>}
-                  {isManager && !p.isHistorical && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => onEditPayment(p)}
-                        className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 hover:text-teal-700 text-slate-700 font-bold text-[11px] flex items-center gap-1 transition"
-                        title="تعديل المبلغ أو التاريخ أو الإيصال"
-                      >
-                        <Edit2 className="w-3 h-3 text-teal-600" />
-                        <span>تعديل</span>
-                      </button>
-                      <button
-                        onClick={() => { setDeleteError(''); setPaymentToDelete(p); }}
-                        className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                        title="حذف هذه الدفعة"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                      </button>
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
+          )}
+          {aptPayments.length > 3 && (
+            <button
+              type="button"
+              onClick={() => setShowAllPayments((v) => !v)}
+              className="min-h-11 w-full rounded-[13px] border border-[#dfe9f5] bg-white text-[12px] font-bold text-[#147bc6]"
+            >
+              {showAllPayments ? 'إخفاء الدفعات الأقدم' : `كل الدفعات (${aptPayments.length})`}
+            </button>
           )}
         </div>
 
