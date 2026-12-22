@@ -1635,7 +1635,6 @@ function AppContent() {
               auditLogs={auditLogs}
               onAddApartment={handleAddApartment}
               onUpdateApartment={handleUpdateApartment}
-              onDeleteApartment={handleDeleteApartment}
               initialPaymentFilter={collectionEntryFilter}
               paymentRequest={paymentRequest}
               onSavePayment={handleSavePayment}
