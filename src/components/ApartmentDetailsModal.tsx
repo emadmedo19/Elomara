@@ -5,6 +5,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Apartment, Payment, UserRole } from '../types';
 import { calculateApartmentFinancials } from '../services/financialAccounting';
+import { normalizeEgyptianMobile } from '../services/phoneNumbers';
 import { 
   Building2, User, Phone, DollarSign, Calendar, CheckCircle2, 
   AlertCircle, Clock, Edit2, Trash2, Plus, X, 
@@ -40,6 +41,7 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
   const [deleteError, setDeleteError] = useState('');
   const [deletingPayment, setDeletingPayment] = useState(false);
   const [showAllPayments, setShowAllPayments] = useState(false);
+  const [statementPhoneError, setStatementPhoneError] = useState('');
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!isOpen || !paymentToDelete) return;
@@ -53,7 +55,7 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
       detailsScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' });
     }
   }, [isOpen, apartment?.id]);
-  useLayoutEffect(() => { setShowAllPayments(false); }, [apartment?.id, isOpen]);
+  useLayoutEffect(() => { setShowAllPayments(false); setStatementPhoneError(''); }, [apartment?.id, isOpen]);
   useBodyScrollLock(isOpen && Boolean(apartment));
 
   useAndroidBackLayer(isOpen && Boolean(apartment), () => {
@@ -82,10 +84,20 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
         fin.creditBalance > 0 ? `\n• رصيد دائن (مقدم): ${fin.creditBalance.toLocaleString()} ج.م` : ''
       }\n• الحالة: ${fin.status === 'paid' ? 'خالص السداد ✓' : fin.status === 'overdue' ? `متأخر (${fin.overdueMonths || 1} شهر)` : 'سداد جزئي'}\nشكراً لتعاونكم وحرصكم الدائم.`
     );
-    // With a saved mobile we open the resident's own chat; without one, WhatsApp's
-    // contact picker opens so the manager chooses the recipient instead of crashing.
-    const phone = String(apartment.residentPhone || '').replace(/\D/g, '');
-    window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
+    // WhatsApp refuses a number without a country code, so the stored number is
+    // normalised first. When it cannot be a real Egyptian mobile we say so here
+    // instead of opening a chat WhatsApp will reject.
+    const mobile = normalizeEgyptianMobile(apartment.residentPhone);
+    if (!mobile.ok) {
+      setStatementPhoneError(
+        mobile.reason === 'missing'
+          ? `مفيش رقم موبايل مسجل لساكن ${apartment.unitNumber}. ضيفه من «تعديل بيانات الشقة» عشان الكشف يتبعت.`
+          : `الرقم المسجل ${mobile.shown} مش رقم موبايل مصري صحيح. صحّحه من «تعديل بيانات الشقة» عشان الكشف يتبعت.`
+      );
+      return;
+    }
+    setStatementPhoneError('');
+    window.open(`https://wa.me/${mobile.e164.replace('+', '')}?text=${text}`, '_blank');
   };
 
   // Keep viewport positioning independent of the animated collections screen.
@@ -336,6 +348,9 @@ export const ApartmentDetailsModal: React.FC<ApartmentDetailsModalProps> = ({
             <Share2 className="w-3.5 h-3.5" />
             <span>إرسال كشف حساب الشقة</span>
           </button>
+          {statementPhoneError && (
+            <p role="alert" className="m-0 col-span-full rounded-[13px] border border-[#f6d5c4] bg-[#fff7f2] px-3 py-2 text-[11.5px] font-semibold text-[#a3441c]">{statementPhoneError}</p>
+          )}
         </div>
 
         {payments.some(p => p.apartmentId === apartment.id && p.isAssessment && !p.assessmentCancelled) && <section className="my-4 space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-3">
